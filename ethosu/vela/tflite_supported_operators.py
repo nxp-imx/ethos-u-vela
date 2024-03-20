@@ -321,11 +321,11 @@ class TFLiteSupportedOperators:
         # Pad specific checks:
         for op_type in TFLiteSupportedOperators.pad_ops:
             self.specific_constraints[op_type].append(TFLiteSupportedOperators.constraint_pad_shape)
-            self.specific_constraints[op_type].append(TFLiteSupportedOperators.constraint_padding_dimensions)
             self.specific_constraints[op_type].append(TFLiteSupportedOperators.constraint_pad_type)
 
         # Mirror pad specific checks:
         self.specific_constraints[Op.MirrorPad].append(TFLiteSupportedOperators.constraint_mirror_pad_padding_values)
+        self.specific_constraints[Op.MirrorPad].append(TFLiteSupportedOperators.constraint_padding_dimensions)
 
         # Mean specific checks:
         self.specific_constraints[Op.Mean].append(TFLiteSupportedOperators.constraint_mean_height_width_product)
