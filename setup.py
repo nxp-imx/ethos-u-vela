@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: Copyright 2020-2024 Arm Limited and/or its affiliates <open-source-office@arm.com>
 # SPDX-FileCopyrightText: Copyright (c) 2016 The Pybind Development Team, All rights reserved.
+# Copyright 2022-2024 NXP
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -52,8 +53,8 @@ import sys
 from setuptools import Extension
 from setuptools import setup
 from setuptools.command.build_ext import build_ext
-from setuptools_scm import get_version
 
+vela_version = "3.12.0"
 
 # MakeExtension
 class MakeExtension(Extension):
@@ -142,7 +143,7 @@ class MakeOrCMakeBuild(build_ext):
             cmake_args += [item for item in os.environ["CMAKE_ARGS"].split(" ") if item]
 
         # Pass version
-        cmake_args += [f"-DREGOR_PYEXT_VERSION={get_version()}"]
+        cmake_args += [f"-DREGOR_PYEXT_VERSION={vela_version}"]
 
         if self.compiler.compiler_type != "msvc":
             # Using Ninja-build since it a) is available as a wheel and b)
@@ -222,7 +223,7 @@ class MakeOrCMakeBuild(build_ext):
 this_directory = os.path.abspath(os.path.dirname(__file__))
 with open(os.path.join(this_directory, "README.md"), encoding="utf-8") as f:
     long_description = f.read()
-    tag = get_version()
+    tag = vela_version
     url = f"https://review.mlplatform.org/plugins/gitiles/ml/ethos-u/ethos-u-vela/+/refs/tags/{tag}/"
     # Find all markdown links that match the format:  [text](link)
     for match, link in re.findall(r"(\[.+?\]\((.+?)\))", long_description):
@@ -238,7 +239,7 @@ with open(os.path.join(this_directory, "README.md"), encoding="utf-8") as f:
 
 # Can also go in setup.cfg
 setup(
-    use_scm_version=True,
+    version=vela_version,
     long_description=long_description,
     long_description_content_type="text/markdown",
     ext_modules=[mlw_module, ethosu_regor],

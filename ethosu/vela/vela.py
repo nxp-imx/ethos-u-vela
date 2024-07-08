@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 #
 # SPDX-FileCopyrightText: Copyright 2020-2024 Arm Limited and/or its affiliates <open-source-office@arm.com>
+# Copyright 2022-2024 NXP
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -428,6 +429,22 @@ def get_compiler_config(
 
     return config
 
+class Imx93ArchitectureFeatures(architecture_features.ArchitectureFeatures):
+    def _set_default_sys_config(self):
+        # Default Ethos-U65 system configuration
+        # Ethos-U65 High-End: SRAM (16 GB/s) and DRAM (3.75 GB/s)
+        from .tensor import BandwidthDirection
+        self.core_clock = 1e9
+        self.axi0_port = MemArea.Sram
+        self.axi1_port = MemArea.Dram
+        self.memory_clock_scales[MemArea.Sram] = 1.0
+        self.memory_clock_scales[MemArea.Dram] = 0.234375
+        self.memory_burst_length[MemArea.Sram] = 32
+        self.memory_burst_length[MemArea.Dram] = 128
+        self.memory_latency[MemArea.Sram][BandwidthDirection.Read] = 32
+        self.memory_latency[MemArea.Sram][BandwidthDirection.Write] = 32
+        self.memory_latency[MemArea.Dram][BandwidthDirection.Read] = 500
+        self.memory_latency[MemArea.Dram][BandwidthDirection.Write] = 250
 
 def get_format(in_data: bytes) -> str:
     """Infere format based on input file."""
@@ -538,7 +555,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--accelerator-config",
         type=str,
-        default="ethos-u55-256",
+        default="ethos-u65-256",
         choices=list(architecture_features.Accelerator.member_list()),
         help="Accelerator configuration to use (default: %(default)s)",
     )
@@ -590,9 +607,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--arena-cache-size",
         type=int,
+        default=384 * 1024,
         help=(
             "Set the size of the arena cache memory area, in bytes. If specified, this option overrides the memory"
-            " mode attribute with the same name in a Vela configuration file"
+            " mode attribute with the same name in a Vela configuration file (default: %(default)s)"
         ),
     )
     parser.add_argument(
@@ -607,7 +625,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--recursion-limit",
         type=int,
-        default=1000,
+        default=4000,
         help="Set the recursion depth limit, may result in RecursionError if too low (default: %(default)s)",
     )
     parser.add_argument(
@@ -677,12 +695,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             "".format(args.cpu_tensor_alignment)
         )
 
-    if args.system_config == ArchitectureFeatures.DEFAULT_CONFIG:
-        print(f"Warning: Using {ArchitectureFeatures.DEFAULT_CONFIG} values for system configuration")
-
-    if args.memory_mode == ArchitectureFeatures.DEFAULT_CONFIG:
-        print(f"Warning: Using {ArchitectureFeatures.DEFAULT_CONFIG} values for memory mode")
-
     if args.verbose_all:
         for v in vars(args):
             if v.startswith("verbose") and v != "verbose_all":
@@ -690,15 +702,33 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     sys.setrecursionlimit(args.recursion_limit)
 
-    arch = architecture_features.ArchitectureFeatures(
-        vela_config_files=config_files,
-        system_config=args.system_config,
-        memory_mode=args.memory_mode,
-        accelerator_config=args.accelerator_config,
-        max_blockdep=args.max_block_dependency,
-        verbose_config=args.verbose_config,
-        arena_cache_size=args.arena_cache_size,
-    )
+    # Use Imx93 Architecture by default(args.config is None)
+    if args.config is None and args.system_config == args.memory_mode == ArchitectureFeatures.DEFAULT_CONFIG:
+         arch = Imx93ArchitectureFeatures(
+            vela_config_files=args.config,
+            system_config=ArchitectureFeatures.DEFAULT_CONFIG,
+            memory_mode=ArchitectureFeatures.DEFAULT_CONFIG,
+            accelerator_config=args.accelerator_config,
+            max_blockdep=args.max_block_dependency,
+            verbose_config=args.verbose_config,
+            arena_cache_size=args.arena_cache_size,
+        )
+    else:
+        if args.system_config == ArchitectureFeatures.DEFAULT_CONFIG:
+            print(f"Warning: Using {ArchitectureFeatures.DEFAULT_CONFIG} values for system configuration")
+
+        if args.memory_mode == ArchitectureFeatures.DEFAULT_CONFIG:
+            print(f"Warning: Using {ArchitectureFeatures.DEFAULT_CONFIG} values for memory mode")
+
+        arch = architecture_features.ArchitectureFeatures(
+            vela_config_files=args.config,
+            system_config=args.system_config,
+            memory_mode=args.memory_mode,
+            accelerator_config=args.accelerator_config,
+            max_blockdep=args.max_block_dependency,
+            verbose_config=args.verbose_config,
+            arena_cache_size=args.arena_cache_size,
+        )
 
     model_reader_options = model_reader.ModelReaderOptions()
 
