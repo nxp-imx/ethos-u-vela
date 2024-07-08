@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import uuid
+import sys
 
 import numpy as np
 
@@ -2595,18 +2596,42 @@ def convert_mean_to_depthwise_conv(op, arch, nng):
 
 
 def convert_ops_to_lut(op: Operation, arch, nng) -> Operation:
-    """Convert Exp to 8bit or 16bit LUT to allow for support on NPU."""
-    if op.type == Op.Exp:
-        if op.ifm.dtype == DataType.int8:
-            return create_lut_8bit_op(op, math.exp, "exp")
-        elif op.ifm.dtype == DataType.int16:
-            return create_lut_int16_op(op, math.exp, "exp")
-        else:
-            # Should already be catched in TFLite supported ops
-            assert False, f"Unsupported data type {op.ifm.dtype} for {op.type}"
-
     if op.type == Op.Rsqrt:
         return create_lut_rsqrt_int8_op(op)
+
+    """Convert Exp to 8bit or 16bit LUT to allow for support on NPU."""
+    if op.type == Op.Exp:
+        func = math.exp
+        name = "exp"
+    elif op.type == Op.Log:
+        def log(value):
+            if (value == 0):
+                value = sys.float_info.min
+            return math.log(value)
+        func = log
+        name = "log"
+    elif op.type == Op.Sqrt:
+        func = math.sqrt
+        name = "sqrt"
+    elif op.type == Op.Gelu:
+        def gelu(x):
+            if (op.attrs["approximate"]):
+                ret = 0.5 * x * (1 + math.tanh(math.sqrt(2 / math.pi) * (x + 0.044715 * math.pow(x, 3))))
+            else:
+                ret = 0.5 * x * (1 + math.erf(x / math.sqrt(2)))
+            return ret
+        func = gelu
+        name = "gelu"
+    else:
+        return op
+
+    if op.ifm.dtype == DataType.int8:
+        return create_lut_8bit_op(op, func, name)
+    elif op.ifm.dtype == DataType.int16:
+        return create_lut_int16_op(op, func, name)
+    else:
+        # Should already be catched in tflite supported ops
+        assert False, f"Unsupported data type {op.ifm.dtype} for {op.type}"
 
     return op
 
@@ -3070,6 +3095,29 @@ def replace_dilated_convolution(op, arch, nng=None):
 
     return op
 
+def merge_dequant_lut_quant(op, arch, nng=None):
+    if op.type != Op.Quantize:
+        return op
+    post_op = op
+
+    lut_op = post_op.inputs[0].ops[0]
+    if lut_op.type != Op.Exp and lut_op.type != Op.Log:
+        return op
+
+    pre_op = lut_op.inputs[0].ops[0]
+    if pre_op.type != Op.Dequantize:
+        return op
+
+    lut_op.set_input_tensor(pre_op.inputs[0], 0)
+    lut_op.set_output_tensor(post_op.outputs[0])
+
+    lut_op.set_ifm_ofm_shapes()
+
+    ifm, ofm = lut_op.get_ifm_ofm()
+    lut_op.run_on_npu = arch.tflite_supported_operators.is_operator_supported(lut_op)
+
+    return lut_op
+
 def supported_operator_check(op, arch, nng):
     op.run_on_npu = arch.tflite_supported_operators.is_operator_supported(op)
     return op
@@ -3109,7 +3157,7 @@ def tflite_optimise_graph(nng, arch, force_symmetric_int_weights):
 
     for idx, sg in enumerate(nng.subgraphs):
         nng.subgraphs[idx] = rewrite_graph.rewrite_graph_pre_order(
-            nng, sg, arch, [], [replace_dilated_convolution], rewrite_unsupported=True,
+            nng, sg, arch, [], [merge_dequant_lut_quant, replace_dilated_convolution], rewrite_unsupported=True,
         )
 
     # Handle Pad ops
