@@ -301,6 +301,13 @@ def extract_live_ranges_from_cascaded_passes(
         if tens.is_variable:
             rng.mark_usage(0, time_to_set + 1)
 
+    # Input tensor live-range is for entire inference
+    for tens in sg.input_tensors:
+        if tensor_should_be_ignored(tens, target_mem_area, target_mem_type_set):
+            continue
+        rng = lr_graph.get_or_create_range(tens, cpu_tensor_alignment)
+        rng.mark_usage(0, time_to_set + 1)
+
     # Add subgraph to set of processed subgraphs
     lr_graph.processed_subgraphs.add(sg)
     return lr_graph
