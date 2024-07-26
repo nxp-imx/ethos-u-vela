@@ -718,7 +718,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     )
 
     # debug options
-    parser.add_argument("--debug-force-regor", action="store_true", help="Debug: Force the use of the regor")
     parser.add_argument("--disable-chaining", action="store_true", default=False)
 
     args = parser.parse_args(argv)
@@ -814,9 +813,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     model_reader_options = model_reader.ModelReaderOptions()
 
-    # The default behaviour is to use Vela for Ethos-U55/U65 and Regor for Ethos-U85. However, developers can override
-    # this by using the --debug-force-regor option
-    if arch.is_ethos_u85_system or args.debug_force_regor:
+    # The default behaviour is to use Vela for Ethos-U55/U65 and Regor for Ethos-U85.
+    if arch.is_ethos_u85_system:
         system_config = "[architecture]\n"
         system_config += f"macs={arch.num_macs_per_cycle}\n"
         system_config += f"cores={arch.ncores}\n"
