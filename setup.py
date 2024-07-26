@@ -49,6 +49,7 @@ import platform
 import re
 import subprocess
 import sys
+import sysconfig
 
 from setuptools import Extension
 from setuptools import setup
@@ -213,6 +214,7 @@ class MakeOrCMakeBuild(build_ext):
             "-DPython3_FIND_STRATEGY=LOCATION",
             "-DPython3_FIND_REGISTRY=NEVER",
             "-DPython3_FIND_FRAMEWORK=NEVER",
+            "-DPython3_INCLUDE_DIRS={sysconfig.get_paths()['include']}",
             f"-DPython3_ROOT_DIR={os.path.dirname(sys.executable)}",
         ]
         subprocess.check_call(["cmake", ext.sourcedir] + cmake_args, cwd=self.build_temp, env=env)
@@ -242,6 +244,6 @@ setup(
     version=vela_version,
     long_description=long_description,
     long_description_content_type="text/markdown",
-    ext_modules=[mlw_module, ethosu_regor],
+    ext_modules=[mlw_module],
     cmdclass={"build_ext": MakeOrCMakeBuild},  # type: ignore[dict-item]
 )
