@@ -54,7 +54,6 @@ from .tflite_model_semantic import TFLiteSemantic
 from .tflite_supported_operators import TFLiteSupportedOperators
 from .tosa_model_semantic import TosaSemantic
 from .tosa_supported_operators import TosaSupportedOperators
-from ethosu import regor
 from ethosu.vela.architecture_features import ArchitectureFeatures
 
 TFLITE_MAGIC = 0x334C4654
@@ -116,60 +115,6 @@ def process(input_name, enable_debug_db, arch, model_reader_options, compiler_op
         print("Compiler driver took %f s" % (stop - start))
 
     return nng
-
-
-def process_regor(
-    arch,
-    input_name,
-    accelerator,
-    system_config,
-    options,
-    enable_debug_db,
-    output_dir,
-    verbose_weights=False,
-    show_cpu_operations=False,
-    verbose_performance=False,
-):
-    os.makedirs(output_dir, exist_ok=True)
-
-    with open(input_name, "rb") as f:
-        network = f.read()
-    fmt = get_format(network)
-
-    compiled_model = regor.compile(accelerator, network, fmt, system_config, options=options, verbose=True)
-
-    model_name = os.path.splitext(os.path.basename(input_name))[0]
-
-    output_basename = os.path.join(output_dir, model_name)
-
-    if isinstance(compiled_model, regor.CompiledTFLiteModel):
-        output_name = output_basename + "_vela.tflite"
-        with open(output_name, "wb") as f:
-            f.write(compiled_model.model)
-    elif isinstance(compiled_model, regor.CompiledRawModel):
-        rawdata_writer.write_rawdata_output_from_model(output_basename + "_vela.npz", compiled_model)
-
-    summary_csv_file = "{0}_summary_{1}.csv".format(output_basename, arch.system_config)
-
-    if verbose_performance:
-        stats_writer.write_regor_perlayer_performance_csv(
-            arch, compiled_model.opt_database, compiled_model.perf_report, output_basename
-        )
-        stats_writer.print_regor_perlayer_performance(
-            arch, compiled_model.opt_database, compiled_model.perf_report, output_basename
-        )
-
-    stats_writer.print_regor_performance_metrics(
-        arch,
-        compiled_model.perf_report,
-        model_name,
-        summary_csv_file,
-        compiled_model.opt_database,
-        verbose_weights,
-        show_cpu_operations,
-    )
-    if enable_debug_db:
-        stats_writer.write_regor_db(compiled_model.opt_database, output_basename)
 
 
 def find_subgraph_with_command_stream_order(nng, idx):
@@ -815,58 +760,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # The default behaviour is to use Vela for Ethos-U55/U65 and Regor for Ethos-U85.
     if arch.is_ethos_u85_system:
-        system_config = "[architecture]\n"
-        system_config += f"macs={arch.num_macs_per_cycle}\n"
-        system_config += f"cores={arch.ncores}\n"
-
-        system_config += "[vela]\n"
-        system_config += f"system_config_name={args.system_config}\n"
-        system_config += f"memory_mode_name={args.memory_mode}\n"
-
-        # TODO MLBEDSW-8190: Improve support for multiple config files
-        for config_file in config_files:
-            with open(config_file, "rb") as f:
-                system_config += f.read().decode("utf-8")
-
-        # Transform Vela accelerator config string format to Regor format
-        accelerator_config = args.accelerator_config
-        substrings = accelerator_config.split("-")
-        substrings = [substring.capitalize() for substring in substrings[:-1]]
-        accelerator = "".join(substrings)
-
-        options = get_compiler_config(
-            args.enable_debug_db,
-            args.verbose_all,
-            args.verbose_high_level_command_stream,
-            args.verbose_register_command_stream,
-            args.optimise,
-            # TODO MLBEDSW-8191: Clean up arena_cache_size selection
-            # arch.arena_cache_size will use value from CLI option if available, otherwise from config file
-            arch.arena_cache_size,
-            args.verbose_schedule,
-            args.verbose_allocation,
-            args.verbose_graph,
-            args.verbose_quantization,
-            args.verbose_packing,
-            args.verbose_performance,
-            args.show_cpu_operations,
-            args.output_format,
-            args.disable_chaining,
-        )
-
-        process_regor(
-            arch,
-            args.network,
-            accelerator,
-            system_config,
-            options,
-            args.enable_debug_db,
-            args.output_dir,
-            args.verbose_weights,
-            args.show_cpu_operations,
-            args.verbose_performance,
-        )
-
+        printf(f"Error: Can't support Ethos-U88 system")
     else:
         compiler_options = compiler_driver.CompilerOptions(
             verbose_graph=args.verbose_graph,
