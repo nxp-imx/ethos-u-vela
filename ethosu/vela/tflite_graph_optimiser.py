@@ -2056,6 +2056,49 @@ def convert_mirror_pad(op: Operation, arch, nng):
 
     return op
 
+# The pad tensor can only pad width and height and depth,
+# for batch ones, we use concat to replace
+def convert_pad_to_concat(op, arch, nng):
+    if not op.type == Op.Pad or not op.run_on_npu:
+        return op
+
+    inp, pad_tensor = op.inputs
+    if sum(pad_tensor.values[-1, :]) != 0:
+        axis = -1
+    elif sum(pad_tensor.values[0, :]) != 0:
+        axis = 0
+    else:
+        return op
+
+    outputs = op.outputs
+    dtype = op.ifm.dtype
+    quantization = inp.quantization
+    left_size, right_size = pad_tensor.values[axis, :]
+
+    input_tensors = [inp]
+    if left_size != 0:
+        shape = inp.shape.copy()
+        shape[axis] = left_size
+        pad_value = np.prod(shape) * [quantization.zero_point]
+        left_tens = create_const_tensor(
+                f"{op.name}_left", shape, dtype, pad_value, quantization=quantization)
+        input_tensors.insert(0, left_tens)
+
+    if right_size !=0:
+        shape = inp.shape.copy()
+        shape[axis] = right_size
+        pad_value = np.prod(shape) * [quantization.zero_point]
+        right_tens = create_const_tensor(
+                f"{op.name}_right", shape, dtype, pad_value, quantization=quantization)
+        input_tensors.append(right_tens)
+
+    op.type = Op.ConcatTFLite
+    op.name = f"{op.name}_concat"
+    op.attrs["axis"] = axis
+    op.inputs = input_tensors
+    op.set_ifm_ofm_shapes()
+
+    return op
 
 def convert_pad(op: Operation, arch, nng):
     """
@@ -3046,6 +3089,12 @@ def tflite_optimise_graph(nng, arch, force_symmetric_int_weights):
             [],
             pre_process_list,
             rewrite_unsupported=False,
+        )
+
+    # Handle Pad ops
+    for idx, sg in enumerate(nng.subgraphs):
+        nng.subgraphs[idx] = rewrite_graph.rewrite_graph_pre_order(
+            nng, sg, arch, [], [convert_pad_to_concat], rewrite_unsupported=False,
         )
 
     # Handle Concat Ops
