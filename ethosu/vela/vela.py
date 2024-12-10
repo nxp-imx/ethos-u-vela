@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 #
 # SPDX-FileCopyrightText: Copyright 2020-2024 Arm Limited and/or its affiliates <open-source-office@arm.com>
+# Copyright 2022-2024 NXP
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -961,7 +962,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--accelerator-config",
         type=str,
-        default="ethos-u55-256",
+        default="ethos-u65-256",
         choices=list(architecture_features.Accelerator.member_list()),
         help="Accelerator configuration to use (default: %(default)s)",
     )
@@ -1013,9 +1014,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--arena-cache-size",
         type=int,
+        default=384 * 1024,
         help=(
             "Set the size of the arena cache memory area, in bytes. If specified, this option overrides the memory"
-            " mode attribute with the same name in a Vela configuration file"
+            " mode attribute with the same name in a Vela configuration file (default: %(default)s)"
         ),
     )
     parser.add_argument(
@@ -1030,7 +1032,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument(
         "--recursion-limit",
         type=int,
-        default=1000,
+        default=4000,
         help="Set the recursion depth limit, may result in RecursionError if too low (default: %(default)s)",
     )
     parser.add_argument(
