@@ -212,9 +212,10 @@ class MakeOrCMakeBuild(build_ext):
             "-DPython3_FIND_STRATEGY=LOCATION",
             "-DPython3_FIND_REGISTRY=NEVER",
             "-DPython3_FIND_FRAMEWORK=NEVER",
-            f"-DPython3_INCLUDE_DIR={env['PYTHON_INCLUDE_DIR']}",
             f"-DPython3_ROOT_DIR={os.path.dirname(sys.executable)}",
         ]
+        if 'PYTHON_INCLUDE_DIR' in env:
+            cmake_args += [f"-DPython3_INCLUDE_DIR={env['PYTHON_INCLUDE_DIR']}"]
         subprocess.check_call(["cmake", ext.sourcedir] + cmake_args, cwd=self.build_temp, env=env)
         subprocess.check_call(["cmake", "--build", "."] + build_args, cwd=self.build_temp, env=env)
 
