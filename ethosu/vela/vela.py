@@ -47,6 +47,7 @@ from .nn_graph import NetworkType
 from .nn_graph import TensorAllocator
 from .tensor import MemArea
 from .tensor import Tensor
+from .tensor import TensorAddressMap
 from .tflite.Model import Model
 from .tflite_mapping import builtin_operator_map
 from .tflite_mapping import builtin_operator_name_map
@@ -901,6 +902,86 @@ def get_compiler_config(
 
     return config
 
+def convert(input_model_name):
+    sys.setrecursionlimit(4000)
+
+    if not os.path.exists(input_model_name):
+        raise InputFileError(input_model_name, "No such file")
+
+    arch = architecture_features.ArchitectureFeatures(
+        vela_config_files=None,
+        system_config=architecture_features.ArchitectureFeatures.DEFAULT_CONFIG,
+        memory_mode=architecture_features.ArchitectureFeatures.DEFAULT_CONFIG,
+        accelerator_config='ethos-u65-256',
+        max_blockdep=architecture_features.ArchitectureFeatures.MAX_BLOCKDEP,
+        verbose_config=False,
+        arena_cache_size=384 * 1024,
+    )
+
+    compiler_options = compiler_driver.CompilerOptions(
+        tensor_allocator = TensorAllocator.HillClimb,
+        output_dir="output",
+    )
+
+    scheduler_options = scheduler.SchedulerOptions(
+        optimization_strategy=scheduler.OptimizationStrategy.Performance,
+        sram_target=arch.arena_cache_size,
+        verbose_schedule=False,
+    )
+
+    model_reader_options = model_reader.ModelReaderOptions()
+
+    os.makedirs(compiler_options.output_dir, exist_ok=True)
+    output_basename = os.path.join(compiler_options.output_dir,
+                                   os.path.splitext(os.path.basename(input_model_name))[0])
+
+    nng, network_type = model_reader.read_model(input_model_name, model_reader_options)
+    if not nng:
+        raise InputFileError(input_model_name, "Input file could not be read")
+
+    compiler_driver.compiler_driver(nng, arch, compiler_options, scheduler_options, network_type, output_basename)
+
+    output_tfl_filename = output_basename + "_vela.tflite"
+    tflite_writer.write_tflite(nng, output_tfl_filename)
+
+    return output_tfl_filename
+
+def convert_bytes(data):
+    sys.setrecursionlimit(4000)
+
+    arch = architecture_features.ArchitectureFeatures(
+        vela_config_files=None,
+        system_config=architecture_features.ArchitectureFeatures.DEFAULT_CONFIG,
+        memory_mode=architecture_features.ArchitectureFeatures.DEFAULT_CONFIG,
+        accelerator_config='ethos-u65-256',
+        max_blockdep=architecture_features.ArchitectureFeatures.MAX_BLOCKDEP,
+        verbose_config=False,
+        arena_cache_size=384 * 1024,
+    )
+
+    compiler_options = compiler_driver.CompilerOptions(
+        tensor_allocator = TensorAllocator.HillClimb,
+        output_dir="output",
+    )
+
+    scheduler_options = scheduler.SchedulerOptions(
+        optimization_strategy=scheduler.OptimizationStrategy.Performance,
+        sram_target=arch.arena_cache_size,
+        verbose_schedule=False,
+    )
+
+    model_reader_options = model_reader.ModelReaderOptions()
+
+    nng, network_type = model_reader.read_tflite_model(data, model_reader_options)
+    if not nng:
+        raise InputFileError(input_model_name, "Invalid data")
+
+    compiler_driver.compiler_driver(nng, arch, compiler_options, scheduler_options, network_type, "data_model")
+    buf = tflite_writer.write_tflite_buffer(nng)
+    DebugDatabase.clean_db()
+    TensorAddressMap.clear_address_map()
+
+    return memoryview(buf)
 
 def get_format(in_data: mmap.mmap) -> str:
     """Infere format based on input file."""
