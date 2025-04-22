@@ -556,13 +556,9 @@ class ArchitectureFeatures:
         if self.is_ethos_u85_system:
             self.system_config = "Ethos_U85_SYS_DRAM_Mid"
         elif self.is_ethos_u65_system:
-            self.system_config = "Ethos_U65_Client_Server"
+            self.system_config = "Ethos_U65_High_End"
         else:
             self.system_config = "Ethos_U55_High_End_Embedded"
-        print(
-            f"Warning: No system configuration specified. Using a default of {self.system_config}."
-            " Compilation may be invalid or non-optimal."
-        )
 
     def _set_default_mem_mode(self):
         # ArchitectureFeatures.DEFAULT_CONFIG values
@@ -570,10 +566,6 @@ class ArchitectureFeatures:
             self.memory_mode = "Dedicated_Sram_384KB"
         else:
             self.memory_mode = "Shared_Sram"
-        print(
-            f"Warning: No memory mode specified. Using a default of {self.memory_mode}."
-            " Compilation may be invalid or non-optimal."
-        )
 
     def _get_vela_config(self, vela_config_files, verbose_config, arena_cache_size_from_cli):
         """
@@ -597,10 +589,6 @@ class ArchitectureFeatures:
         # read configuration file(s)
         if vela_config_files is None:
             self.vela_config_files = [str(os.path.join(CONFIG_FILES_PATH, "Arm", "vela.ini"))]
-            print(
-                f"Warning: No configuration file specified. Using a default of {self.vela_config_files}."
-                " Compilation may be invalid or non-optimal."
-            )
         else:
             self.vela_config_files = vela_config_files
             if self.system_config == ArchitectureFeatures.DEFAULT_CONFIG:
