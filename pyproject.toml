@@ -57,6 +57,7 @@ Homepage = "https://gitlab.arm.com/artificial-intelligence/ethos-u/ethos-u-vela"
 
 [project.scripts]
 vela = "ethosu.vela.vela:main"
+vela-prof = "ethosu.vela.vela_profiling:main"
 
 [build-system]
 requires = [
