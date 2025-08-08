@@ -182,7 +182,7 @@ class Op(Enum):
     Dequantize = OperatorInfo(indices=NNG_IFM_INDICES)
     Div = OperatorInfo()
     Memcpy = OperatorInfo(block_type=NpuBlockType.Dma, indices=NNG_IFM_INDICES)
-    Elu = OperatorInfo()
+    Elu = OperatorInfo(indices=NNG_IFM_INDICES)
     EmbeddingLookup = OperatorInfo()
     EmbeddingLookupSparse = OperatorInfo()
     Equal = OperatorInfo()
