@@ -280,6 +280,7 @@ class TFLiteSemantic:
         "All required operator attributes must be specified"
         # operators that have been created internally (i.e. not created as part of reading an input network) may not
         # have the read error attribute
+
         attribute_read_error = op.attrs.get("attribute_read_error", [])
         valid = len(attribute_read_error) == 0
         extra = ", ".join(attribute_read_error)
