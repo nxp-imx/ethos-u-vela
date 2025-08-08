@@ -147,7 +147,7 @@ class Op(Enum):
     AvgPool = OperatorInfo(block_type=NpuBlockType.Pooling, indices=NNG_IFM_INDICES)
     Atan2 = OperatorInfo(indices=NNG_IFM_IFM2_INDICES)
     BatchMatMul = OperatorInfo()
-    BatchToSpaceND = OperatorInfo()
+    BatchToSpaceND = OperatorInfo(indices=NNG_IFM_INDICES)
     BidirectionalSequenceLstm = OperatorInfo(indices=NNG_IFM_WEIGHTS_INDICES)
     BidirectionalSequenceRnn = OperatorInfo(indices=NNG_IFM_WEIGHTS_INDICES)
     CLZ = OperatorInfo(
@@ -278,7 +278,7 @@ class Op(Enum):
     SkipGram = OperatorInfo()
     Slice = OperatorInfo(indices=NNG_IFM_INDICES)
     Softmax = OperatorInfo(indices=NNG_IFM_INDICES)
-    SpaceToBatchND = OperatorInfo()
+    SpaceToBatchND = OperatorInfo(indices=NNG_IFM_INDICES)
     SpaceToDepth = OperatorInfo()
     SparseToDense = OperatorInfo()
     Split = OperatorInfo(indices=NNG_SPLIT_IFM_INDICES)

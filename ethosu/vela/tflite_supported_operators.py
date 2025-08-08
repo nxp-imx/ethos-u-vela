@@ -175,6 +175,8 @@ class TFLiteSupportedOperators:
                 Op.Squeeze,
                 Op.ExpandDims,
                 Op.Transpose,
+                Op.BatchToSpaceND,
+                Op.SpaceToBatchND,
             )
         )
         | concat_ops

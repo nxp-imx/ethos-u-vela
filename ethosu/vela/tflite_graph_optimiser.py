@@ -3093,9 +3093,13 @@ def replace_dilated_convolution(op, arch, nng=None):
     post_block = pre_op.inputs[1].values
     assert (pre_block == post_block).all
     assert len(np.array(pre_block).shape) == 1
-    assert np.array(pre_block).shape[0] == 2
+    assert np.array(pre_block).shape[0] <= 2
+    if (np.array(pre_block).shape[0] == 2):
+        dilation = [pre_block[0], pre_block[1]]
+    else:
+        dilation = [pre_block[0], pre_block[0]]
 
-    op.attrs.update({'padding': Padding.SAME, "dilation": (1, pre_block[0], pre_block[1], 1)})
+    op.attrs.update({'padding': Padding.SAME, "dilation": (1, dilation[0], dilation[1], 1)})
     op.set_output_tensor(post_op.outputs[0])
     ppre_op = pre_op.inputs[0].ops[0]
     op.set_input_tensor(ppre_op.outputs[0], 0)
@@ -3166,7 +3170,7 @@ def tflite_optimise_graph(nng, arch, force_symmetric_int_weights):
 
     for idx, sg in enumerate(nng.subgraphs):
         nng.subgraphs[idx] = rewrite_graph.rewrite_graph_pre_order(
-            nng, sg, arch, [], [merge_dequant_lut_quant, replace_dilated_convolution], rewrite_unsupported=True,
+            nng, sg, arch, [], [merge_dequant_lut_quant], rewrite_unsupported=True,
         )
 
     # Handle Pad ops
@@ -3210,6 +3214,17 @@ def tflite_optimise_graph(nng, arch, force_symmetric_int_weights):
             [],
             [bypass_memory_only_ops],
             rewrite_unsupported=False,
+        )
+
+    # Repalce SpaceToBatchND/BatchToSpaceND with dilated_conv
+    for idx, sg in enumerate(nng.subgraphs):
+        nng.subgraphs[idx] = rewrite_graph.rewrite_graph_pre_order(
+            nng,
+            sg,
+            arch,
+            [],
+            [replace_dilated_convolution],
+            rewrite_unsupported=True,
         )
 
     # Rewrite of operators
