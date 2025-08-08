@@ -129,6 +129,7 @@ class TFLiteSupportedOperators:
             Op.Relu0To1,
             Op.ReluN1To1,
             Op.Clip,
+            Op.Elu,
         )
     )
     activation_ops = relu_ops | set(

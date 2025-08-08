@@ -2631,6 +2631,11 @@ def convert_ops_to_lut(op: Operation, arch, nng) -> Operation:
             return ret
         func = gelu
         name = "gelu"
+    elif op.type == Op.Elu:
+        def elu(x):
+            return x if x > 0 else (np.exp(x) - 1)
+        func = elu
+        name = "elu"
     else:
         return op
 
@@ -3114,7 +3119,8 @@ def merge_dequant_lut_quant(op, arch, nng=None):
     post_op = op
 
     lut_op = post_op.inputs[0].ops[0]
-    if lut_op.type != Op.Exp and lut_op.type != Op.Log:
+    support_list = [Op.Exp, Op.Log, Op.Elu]
+    if lut_op.type not in support_list:
         return op
 
     pre_op = lut_op.inputs[0].ops[0]
