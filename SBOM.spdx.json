@@ -1,0 +1,64 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-01-26T02:05:00Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.26"
+  },
+  "name": "ethos-u-vela-LF_6.18.2_1.0.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/19b1043a-9ec5-477f-8a64-f14bc8b1f418",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-19b1043a-9ec5-477f-8a64-f14bc8b1f418",
+      "name": "ethos-u-vela",
+      "versionInfo": "LF_6.18.2_1.0.0",
+      "licenseConcluded": "(Apache-2.0)",
+      "licenseDeclared": "(Apache-2.0)",
+      "downloadLocation": "https://github.com/nxp-imx/ethos-u-vela -b lf-6.18.2-1.0.0",
+      "originator": "Organization: NXP",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-3818ab73-3c9d-4d5f-bb77-d6b652314df7",
+      "name": "ethos-u-vela",
+      "versionInfo": "4.4.1",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "NOASSERTION",
+      "homepage": "https://git.mlplatform.org/ml/ethos-u/ethos-u-vela.git/",
+      "downloadLocation": "https://pypi.org/project/ethos-u-vela/4.4.1",
+      "originator": "Organization: pypi",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "OTHER",
+          "referenceLocator": "2a300496-c792-4fcc-83de-f32e3ea75d6f",
+          "referenceType": "BlackDuck-ComponentOrigin"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:pypi/ethos-u-vela@4.4.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-19b1043a-9ec5-477f-8a64-f14bc8b1f418"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-19b1043a-9ec5-477f-8a64-f14bc8b1f418",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-3818ab73-3c9d-4d5f-bb77-d6b652314df7"
+    }
+  ]
+}
