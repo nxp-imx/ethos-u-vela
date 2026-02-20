@@ -800,7 +800,7 @@ void EthosU85RCSGenerator::GenerateScalingForElementwise(HLCOperation *op)
 // BLOCKDEP calculation
 //----------------------------------------------------------------------
 
-static Shape CalcIFMJobShape(const Shape &ofmBlock, Kernel *kernel, int ifmBlockDepth, Point2i stepXY)
+static Shape CalcIFMJobShape(const Shape &ofmBlock, const Kernel *kernel, int ifmBlockDepth, Point2i stepXY)
 {
     Point2i dilatedSize = kernel->DilatedWH();
     // TODO MLBEDSW-8498: Consider ifm_upscale_mode for job-shape calculations
@@ -847,6 +847,35 @@ void EthosU85RCSGenerator::GetJobs(const Box &area, const Shape &jobShape, int n
     }
 }
 
+// Finds the highest BLOCKDEP from previous/current job overlap
+int EthosU85RCSGenerator::CheckOverlap(const std::vector<Box> &lastPrevJobs, const std::vector<Box> &firstCurrJobs, int maxJobs)
+{
+    // Find the highest blockdep such that there is no overlap between
+    // any job from the previous op with any job from the current op during blockdep jobs
+    int sz = int(std::min(lastPrevJobs.size(), firstCurrJobs.size()));
+    sz = std::min(maxJobs, sz);
+    int prevLastIx = int(lastPrevJobs.size()) - 1;
+    for ( int blockdep = 0; blockdep < sz; ++blockdep )
+    {
+        bool overlaps = false;
+        for ( int i = 0; !overlaps && i <= blockdep; ++i )
+        {
+            for ( int j = blockdep - i; !overlaps && i + j <= blockdep; ++j )
+            {
+                if ( firstCurrJobs[i].Overlaps(lastPrevJobs[prevLastIx - j]) )
+                {
+                    overlaps = true;
+                }
+            }
+        }
+        if ( overlaps )
+        {
+            return blockdep;
+        }
+    }
+    return sz;
+}
+
 // Calculates the value for the BLOCKDEP register
 int EthosU85RCSGenerator::CalcBlockDep(HLCStripe *prevStripe, HLCStripe *stripe)
 {
@@ -878,34 +907,6 @@ int EthosU85RCSGenerator::CalcBlockDep(HLCStripe *prevStripe, HLCStripe *stripe)
         return 0;
     }
 
-    int ifmIndex = (op->ifm.size() > 1 && op->ifm[1].address == prevOfm.address && op->ifm[1].memArea == prevOfm.memArea) ? 1 : 0;
-    const auto &ifm = op->ifm[ifmIndex];
-    int maxJobs = _arch->MaxBlockdep();
-    if ( ifm.address != prevOfm.address || ifm.memArea != prevOfm.memArea )
-    {
-        for ( const auto &fm : op->ifm )
-        {
-            if ( fm.memArea == prevOfm.memArea &&
-                 Overlaps(fm.address, fm.address + fm.AllocationSizeBytes(), prevOfm.address, prevOfm.address + prevOfm.AllocationSizeBytes()) )
-            {
-                // Previous OFM overlaps with current IFM
-                return 0;
-            }
-        }
-        // Previous operation does not produce current operation's IFM
-        return maxJobs;
-    }
-    if ( op->ifm.size() > 1 && ifm.AllocationSizeBytes() < op->ifm[1 - ifmIndex].AllocationSizeBytes() )
-    {
-        // Prev OFM produces IFM2 which is broadcasted (this should be rare)
-        return 0;
-    }
-    if ( prevOfm.shape != ifm.shape )
-    {
-        // OFM has been reshaped; the job overlap calculations below do not work in this case
-        return 0;
-    }
-    // Previous operation produces current operations IFM
     auto prevConfig = static_cast<EthosU85OpConfig *>(prevOp->config);
     if ( !prevConfig )
     {
@@ -919,40 +920,91 @@ int EthosU85RCSGenerator::CalcBlockDep(HLCStripe *prevStripe, HLCStripe *stripe)
         // Current operation doesn't have a block config
         return 0;
     }
+
     // Get the last few jobs from the previous operation (each job produces a part of the current op's IFM)
     std::vector<Box> lastPrevJobs;
     Shape prevOfmJobShape = CalcOFMJobShape(prevBlock, prevOfm.stepXY);
-    assert(!prevStripe->stripeAreas.empty());
-    GetJobs(prevStripe->stripeAreas[0].ofmArea, prevOfmJobShape, maxJobs, false, lastPrevJobs);
-    // Get the first few jobs from the current operation (each job consumes a part of the current op's IFM)
+    GetJobs(prevStripe->stripeAreas[prevOp->subOps.size()].ofmArea, prevOfmJobShape, _arch->MaxBlockdep(), false, lastPrevJobs);
+
+    const auto &subOps = op->subOps;
+    const HLCSubOperation *candidateOp = op.get();
+    const StripeArea *stripeArea = &stripe->stripeAreas[0];
     std::vector<Box> firstCurrJobs;
-    Shape ifmJobShape = CalcIFMJobShape(config->OfmBlock(), &op->kernel, config->IfmBlock().Depth(), ifm.stepXY);
-    assert(!stripe->stripeAreas.empty());
-    GetJobs(stripe->stripeAreas[0].ifmAreas.at(ifmIndex), ifmJobShape, maxJobs, true, firstCurrJobs);
-    // Find the highest blockdep such that there is no overlap between
-    // any job from the previous op with any job from the current op during blockdep jobs
-    int sz = int(std::min(lastPrevJobs.size(), firstCurrJobs.size()));
-    int prevLastIx = int(lastPrevJobs.size()) - 1;
-    for ( int blockdep = 0; blockdep < sz; ++blockdep )
+    int minBlockdep = _arch->MaxBlockdep();
+    int subOpIdx = -1;
+    do
     {
-        bool overlaps = false;
-        for ( int i = 0; !overlaps && i <= blockdep; ++i )
+
+        const Kernel *kernel;
+        int ifmBlockDepth;
+        if ( IsElementwise(candidateOp->type) )
         {
-            for ( int j = blockdep - i; !overlaps && i + j <= blockdep; ++j )
+            kernel = &Kernel::UnitKernel();
+            ifmBlockDepth = config->OfmBlock().Depth();
+        }
+        else
+        {
+            kernel = &op->kernel;
+            ifmBlockDepth = config->IfmBlock().Depth();
+        }
+
+        for ( auto it = candidateOp->ifm.begin(); it != candidateOp->ifm.end(); it++ )
+        {
+            size_t fmIdx = size_t(std::distance(candidateOp->ifm.begin(), it));
+            const auto &fm = *it;
+
+            if ( fm.memArea.memory != prevOfm.memArea.memory )
             {
-                if ( firstCurrJobs[i].Overlaps(lastPrevJobs[prevLastIx - j]) )
+                continue;
+            }
+
+            if ( fm.address < 0 )
+            {
+                // Address is given -1 for intermediate, unallocated, tensors used for fused/chained ops
+                continue;
+            }
+
+            if ( fm.address == prevOfm.address )
+            {
+                if ( IsBinaryElementwise(candidateOp->type) && fm.shape != candidateOp->ofm.shape )
                 {
-                    overlaps = true;
+                    // Prev OFM produces IFM which is broadcasted. Job overlap calculations do not support this case
+                    return 0;
+                }
+
+                if ( prevOfm.shape != fm.shape )
+                {
+                    // OFM has been reshaped; the job overlap calculations below do not work in this case
+                    return 0;
+                }
+
+                firstCurrJobs.clear();
+                Shape ifmJobShape = CalcIFMJobShape(config->OfmBlock(), kernel, ifmBlockDepth, fm.stepXY);
+                assert(fmIdx < stripeArea->ifmAreas.size());
+                GetJobs(stripeArea->ifmAreas[fmIdx], ifmJobShape, _arch->MaxBlockdep(), true, firstCurrJobs);
+                int candidateBlockdep = CheckOverlap(lastPrevJobs, firstCurrJobs, _arch->MaxBlockdep());
+                if ( candidateBlockdep < minBlockdep )
+                {
+                    minBlockdep = candidateBlockdep;
                 }
             }
+            else if (
+                Overlaps(fm.address, fm.address + fm.AllocationSizeBytes(), prevOfm.address, prevOfm.address + prevOfm.AllocationSizeBytes()) )
+            {
+                // Previous OFM overlaps with current IFM
+                return 0;
+            }
         }
-        if ( overlaps )
+
+        subOpIdx++;
+        if ( subOpIdx < int(subOps.size()) )
         {
-            return blockdep;
+            candidateOp = &subOps[subOpIdx];
+            stripeArea = &stripe->stripeAreas[subOpIdx + 1];
         }
-    }
-    // No overlap found
-    return sz;
+    } while ( subOpIdx < int(subOps.size()) );
+
+    return minBlockdep;
 }
 
 //----------------------------------------------------------------------
@@ -2022,16 +2074,6 @@ bool EthosU85RCSGenerator::GenerateOpGroup(HLCStripe *stripe, HLCStripe *prevOp,
         subOps.end() !=
         std::find_if(subOps.begin(), subOps.end(), [](const auto &subOp) { return IsElementwise(subOp.type); });
 
-    int blockdep = 0;
-    if ( isChained )
-    {
-        _emit.ClearChainingRegisters();
-        // TODO MLBEDSW-9162: calculate block-dependency for chained operations
-    }
-    else
-    {
-        blockdep = CalcBlockDep(prevOp, stripe);
-    }
 
     // TODO MLBEDSW-9144 Compute MemoryAccesses for whole chain
     // and emit DMA waits for the whole chain before the first op.
@@ -2040,6 +2082,12 @@ bool EthosU85RCSGenerator::GenerateOpGroup(HLCStripe *stripe, HLCStripe *prevOp,
     int idx = -1;
     HLCStripe *primaryStripe = stripe;
     std::shared_ptr<HLCStripe> subStripe = nullptr;
+    int blockdep = CalcBlockDep(prevOp, stripe);
+    if ( isChained )
+    {
+        _emit.ClearChainingRegisters();
+    }
+    Emit(isa::npu_set_blockdep_t(blockdep));
     while ( idx < int(subOps.size()) )
     {
         int emitStart = _emit.Position();
@@ -2066,8 +2114,6 @@ bool EthosU85RCSGenerator::GenerateOpGroup(HLCStripe *stripe, HLCStripe *prevOp,
         {
             return false;
         }
-
-        Emit(isa::npu_set_blockdep_t(blockdep));
 
         GenerateWaits(false, memoryAccesses, outstandingDmaAccesses);
         GenerateOperationCode(stripe->operation.get());
