@@ -52,8 +52,8 @@ import sys
 from setuptools import Extension
 from setuptools import setup
 from setuptools.command.build_ext import build_ext
-from setuptools_scm import get_version
 
+vela_version = "5.0.0"
 
 # MakeExtension
 class MakeExtension(Extension):
@@ -142,7 +142,7 @@ class MakeOrCMakeBuild(build_ext):
             cmake_args += [item for item in os.environ["CMAKE_ARGS"].split(" ") if item]
 
         # Pass version
-        cmake_args += [f"-DREGOR_PYEXT_VERSION={get_version()}"]
+        cmake_args += [f"-DREGOR_PYEXT_VERSION={vela_version}"]
 
         if self.compiler.compiler_type != "msvc":
             # Using Ninja-build since it a) is available as a wheel and b)
@@ -214,6 +214,8 @@ class MakeOrCMakeBuild(build_ext):
             "-DPython3_FIND_FRAMEWORK=NEVER",
             f"-DPython3_ROOT_DIR={os.path.dirname(sys.executable)}",
         ]
+        if 'PYTHON_INCLUDE_DIR' in env:
+            cmake_args += [f"-DPython3_INCLUDE_DIR={env['PYTHON_INCLUDE_DIR']}"]
         subprocess.check_call(["cmake", ext.sourcedir] + cmake_args, cwd=self.build_temp, env=env)
         subprocess.check_call(["cmake", "--build", "."] + build_args, cwd=self.build_temp, env=env)
 
@@ -222,7 +224,7 @@ class MakeOrCMakeBuild(build_ext):
 this_directory = os.path.abspath(os.path.dirname(__file__))
 with open(os.path.join(this_directory, "README.md"), encoding="utf-8") as f:
     long_description = f.read()
-    tag = get_version()
+    tag = vela_version
     url = f"https://gitlab.arm.com/artificial-intelligence/ethos-u/ethos-u-vela/-/blob/{tag}/"
     # Find all markdown links that match the format:  [text](link)
     for match, link in re.findall(r"(\[.+?\]\((.+?)\))", long_description):
@@ -238,7 +240,7 @@ with open(os.path.join(this_directory, "README.md"), encoding="utf-8") as f:
 
 # Can also go in setup.cfg
 setup(
-    use_scm_version=True,
+    version=vela_version,
     long_description=long_description,
     long_description_content_type="text/markdown",
     ext_modules=[mlw_module, ethosu_regor],

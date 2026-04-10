@@ -37,7 +37,7 @@ keywords = ["ethos-u", "vela", "tosa", "tflite", "npu", "compiler"]
 # Third-party dependency versions are restricted based upon compatibility and security concerns.
 dependencies = [
     "flatbuffers==24.3.25",
-    "numpy>=1.23.0",
+    "numpy>=1.23.0, <2.4.0",
 ]
 dynamic = ["readme", "version"]
 
@@ -60,7 +60,7 @@ vela = "ethosu.vela.vela:main"
 requires = [
     "setuptools >= 80.9.0",
     "wheel>=0.46.2",
-    "numpy>=1.23.0",
+    "numpy>=1.23.0, <2.4.0",
     "setuptools_scm[toml]~=7.1.0",
     "cmake >= 3.16.3"
 ]
@@ -94,5 +94,5 @@ score = "no"
 # Configures setuptools scm to pin git describe version hash to 8 characters so that Vela version mismatch is avoided.
 # Note: 'git_describe_command' is deprecated since setuptools version 8.4.0.
 # TODO: Change to use scm.git.describe_command when upgrading to a newer verion of setuptools.
-[tool.setuptools_scm]
-git_describe_command = 'git describe --dirty --tags --long --abbrev=8'
+#[tool.setuptools_scm]
+#git_describe_command = 'git describe --dirty --tags --long --abbrev=8'
