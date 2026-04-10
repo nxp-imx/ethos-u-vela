@@ -1,5 +1,6 @@
 #
 # SPDX-FileCopyrightText: Copyright 2023 Arm Limited and/or its affiliates <open-source-office@arm.com>
+# Copyright 2026 NXP
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -29,6 +30,8 @@ include(InstallRequiredSystemLibraries)
 if (CMAKE_CROSSCOMPILING)
     if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR STREQUAL "i386")
         set(REGOR_SYSTEM_NAME "linux-i586")
+    elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND (CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64" OR CMAKE_SYSTEM_PROCESSOR STREQUAL "armv8a"))
+        set(REGOR_SYSTEM_NAME "linux-aarch64")
     else()
         message(FATAL_ERROR "Unknown cross-compile system")
     endif()

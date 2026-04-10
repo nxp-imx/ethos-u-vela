@@ -1,5 +1,6 @@
 //
 // SPDX-FileCopyrightText: Copyright 2021-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -28,6 +29,7 @@
 #include "graph_validator.hpp"
 #include "high_level_command_stream_generator.hpp"
 #include "network_performance.hpp"
+#include "bin_writer.hpp"
 #include "raw_writer.hpp"
 #include "scheduler_packing.hpp"
 #include "tensor_allocator.hpp"
@@ -43,6 +45,7 @@ BEGIN_ENUM_TABLE(regor::OutputFormat)
     ADD_ENUM_NAME(None)
     ADD_ENUM_NAME(TFLite)
     ADD_ENUM_NAME(Raw)
+    ADD_ENUM_NAME(Bin)
 END_ENUM_TABLE()
 
 BEGIN_ENUM_TABLE(regor::COPFormat)
@@ -255,6 +258,15 @@ void Compiler::Store(const std::vector<std::unique_ptr<Graph>> &graphs, const st
             RawBlob *output = new RawBlob(std::move(buffer), 0, bufferSize);
             _output.push_back(output);
         }
+    }
+    else if ( _compilerOptions.outputFormat == OutputFormat::Bin )
+    {
+        // Bin format: single file with CMS, weights, and tensor offsets
+        BinWriter writer;
+        auto [buffer, size] = writer.Serialise(graphs, tensorAddressMaps);
+
+        RawBlob *output = new RawBlob(std::move(buffer), 0, int64_t(size));
+        _output.push_back(output);
     }
     else
     {
