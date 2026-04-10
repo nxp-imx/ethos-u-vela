@@ -1,5 +1,6 @@
 //
 // SPDX-FileCopyrightText: Copyright 2021-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -108,6 +109,8 @@ void LiveRangeGraph::ExtractLiveRangesFromCascades(const std::vector<std::unique
 {
     std::unordered_map<int, int> timeForCascade;
     auto startTime = _currentTime;
+    // Live ranges containing graph input tensors
+    std::vector<LiveRange *> graphInputRanges;
     // Live ranges containing graph output
     std::vector<LiveRange *> graphOutputRanges;
     // Live ranges containing persistent tensors
@@ -233,8 +236,8 @@ void LiveRangeGraph::ExtractLiveRangesFromCascades(const std::vector<std::unique
             auto lr = GetOrCreateRange(tens, isOfmRollingBuffer ? LRUsage::OpCascade : LRUsage::OpLocal);
             if ( tens->isGraphInput )
             {
-                // Graph input must not be overwritten by preceding schedOps
-                lr->MarkUsage(startTime);
+                // Graph input must be alive for the entire inference
+                graphInputRanges.push_back(lr);
             }
             if ( tens->isGraphOutput )
             {
@@ -262,6 +265,12 @@ void LiveRangeGraph::ExtractLiveRangesFromCascades(const std::vector<std::unique
     for ( auto lr : graphOutputRanges )
     {
         lr->MarkUsage(_currentTime, 1);
+    }
+
+    // Input tensor live-range is for entire inference
+    for ( auto lr : graphInputRanges )
+    {
+        lr->MarkUsage(0, EndTime());
     }
 
     // Persistent tensor live-range is for entire inference

@@ -1,5 +1,6 @@
 //
 // SPDX-FileCopyrightText: Copyright 2021-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -105,6 +106,7 @@ private:
     Operation *ConvertEluToLUT(Graph *const graph, Operation *const operation);
     Operation *ConvertExpToLUT(Graph *const graph, Operation *const operation);
     Operation *ConvertLogToLUT(Graph *const graph, Operation *const operation);
+    Operation *MergeDequantizeLUTQuantize(Graph *const graph, Operation *const operation);
     Operation *RewritePack(Graph *const graph, Operation *const operation);
     Operation *RewriteUnpack(Graph *const graph, Operation *const operation);
     Operation *RewriteSlice(Graph *const graph, Operation *const operation);
@@ -151,7 +153,7 @@ private:
     // Converts 8-bit LeakyRelu to a LUT based solution.
     Operation *Convert8bitLeakyReluToLUT(Graph *const graph, Operation *const operation, float alpha);
 
-    // Converts RSqrt to a LUT based solution.
+    // Converts RSqrt into a LUT based solution.
     Operation *ConvertRSqrtToLUT(Graph *const graph, Operation *const operation);
 
     int GetPadValue(BufferReader<int> &padValues, int dimensions, PadAxis axis);
@@ -273,6 +275,7 @@ public:
                 &TFLiteGraphOptimiser::ConvertLeakyRelu,
                 &TFLiteGraphOptimiser::ConvertHardSwishToLUT,
                 &TFLiteGraphOptimiser::ConvertRSqrtToLUT,
+                &TFLiteGraphOptimiser::MergeDequantizeLUTQuantize,
                 &TFLiteGraphOptimiser::ConvertReverse,
                 &TFLiteGraphOptimiser::ConvertGather,
                 &TFLiteGraphOptimiser::RewriteSquaredDifference,
