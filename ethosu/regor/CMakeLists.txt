@@ -1,5 +1,6 @@
 #
 # SPDX-FileCopyrightText: Copyright 2021, 2023-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
+# Copyright 2026 NXP
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -266,6 +267,7 @@ regor_lib(
         "compiler/operation.cpp"
         "compiler/quantization.cpp"
         "compiler/raw_writer.cpp"
+        "compiler/bin_writer.cpp"
         "compiler/scheduler.cpp"
         "compiler/scheduler_decompose.cpp"
         "compiler/scheduler_packing.cpp"
@@ -304,11 +306,11 @@ regor_lib(
 
 regor_lib(
     NAME
-        regor-static
+        regor-shared
     OUTPUT_NAME
         regor
-    COMPONENT regor
-    TYPE STATIC
+    COMPONENT regor-shared
+    TYPE SHARED
     DEPS
         regor-objects
     PUBLIC_HEADERS
@@ -330,9 +332,20 @@ if (REGOR_PYTHON_BINDINGS_DESTINATION)
         SOURCES
             "bindings/python/py_regor.cpp"
         DEPS
-            regor-objects
+            regor-shared
+        INC_DIRS
+            ${CMAKE_CURRENT_SOURCE_DIR}
         COPTS
             "$<IF:$<CXX_COMPILER_ID:MSVC>,/GR,-frtti>"
+    )
+    # Also install libregor.so to the same location as the Python module
+    install(TARGETS regor-shared
+        LIBRARY DESTINATION "${REGOR_PYTHON_BINDINGS_DESTINATION}" COMPONENT python-bindings
+    )
+    # Set RPATH so PyRegor can find libregor.so at runtime (same directory)
+    set_target_properties(PyRegor PROPERTIES
+        INSTALL_RPATH "$ORIGIN"
+        BUILD_RPATH "${CMAKE_BINARY_DIR}"
     )
 endif()
 
