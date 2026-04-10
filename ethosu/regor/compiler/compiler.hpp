@@ -1,5 +1,6 @@
 //
 // SPDX-FileCopyrightText: Copyright 2021-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -47,6 +48,7 @@ enum class OutputFormat : uint16_t
     None,
     TFLite,
     Raw,
+    Bin,      // Simple binary format: CMS + weights + tensor offsets
 };
 
 enum class COPFormat : uint16_t
