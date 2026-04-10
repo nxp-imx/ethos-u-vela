@@ -1,5 +1,6 @@
 //
 // SPDX-FileCopyrightText: Copyright 2025 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -85,6 +86,7 @@ static const std::set<OpType> s_supportedOpTypes = {
     OpType::MemoryCopy,
     OpType::Log,
     OpType::UnidirectionalSequenceLstm,
+    OpType::Elu,
 };
 
 // generic dataType support

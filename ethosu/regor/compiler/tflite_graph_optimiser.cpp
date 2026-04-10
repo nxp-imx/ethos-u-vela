@@ -1,5 +1,6 @@
 //
 // SPDX-FileCopyrightText: Copyright 2021-2025 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -608,6 +609,140 @@ Operation *TFLiteGraphOptimiser::ConvertLogToLUT(Graph *const graph, Operation *
         RecordOptimisation(*operation, returnOp);
         operation->Disconnect();
     }
+    return returnOp;
+}
+
+
+// Convert ELU operations to LUT
+Operation *TFLiteGraphOptimiser::ConvertEluToLUT(Graph *const graph, Operation *const operation)
+{
+    UNUSED(graph);
+    Operation *returnOp = operation;
+    OpType type = operation->Type();
+    if ( type != OpType::Elu )
+    {
+        return returnOp;
+    }
+    const auto &ifmConn = operation->Input(TensorUsage::IFM0);
+    DataType ifmType = ifmConn->tensor->Type();
+
+    if ( (ifmType & DataType::Bits8) == DataType::Bits8 )
+    {
+        // ELU: f(x) = x if x > 0 else (exp(x) - 1)
+        returnOp = ConvertToLUT8(
+            operation, [](double x) -> float { return x > 0.0f ? float(x) : (std::exp(float(x)) - 1.0f); }, "Elu");
+        RecordOptimisation(*operation, returnOp);
+        operation->Disconnect();
+    }
+    else if ( ifmType == DataType::Int16 )
+    {
+        returnOp = ConvertToInterpolatingLUT16(
+            operation, [](double x) -> float { return x > 0.0f ? float(x) : (std::exp(float(x)) - 1.0f); }, "Elu16(interp)");
+        RecordOptimisation(*operation, returnOp);
+        operation->Disconnect();
+    }
+    return returnOp;
+}
+
+
+// Merge Dequantize + LUT(Exp/Log/Elu) + Quantize pattern
+// This optimisation bypasses the float32 dequantize/quantize steps
+// and connects the LUT operation directly to the quantized IFM/OFM
+Operation *TFLiteGraphOptimiser::MergeDequantizeLUTQuantize(Graph *const graph, Operation *const operation)
+{
+    UNUSED(graph);
+    Operation *returnOp = operation;
+
+    // Only process Quantize operations
+    if ( operation->Type() != OpType::Quantize )
+    {
+        return returnOp;
+    }
+
+    auto *ofmConn = operation->Output(TensorUsage::OFM);
+    auto *ifmConn = operation->Input(TensorUsage::IFM);
+
+    // Check if the IFM tensor has exactly one writer (the LUT operation)
+    auto ifmTensor = ifmConn->tensor.get();
+    if ( ifmTensor == nullptr || ifmTensor->Writers().size() != 1 )
+    {
+        return returnOp;
+    }
+
+    // Get the LUT operation (writer of the Quantize's IFM)
+    auto lutOp = ifmTensor->Writers().front().get();
+    if ( lutOp == nullptr )
+    {
+        return returnOp;
+    }
+
+    // Check if the LUT operation is of a supported type
+    OpType lutOpType = lutOp->Type();
+    if ( lutOpType != OpType::Exp && lutOpType != OpType::Log && lutOpType != OpType::Elu )
+    {
+        return returnOp;
+    }
+
+    // Get the LUT operation's IFM
+    auto *lutIfmConn = lutOp->Input(TensorUsage::IFM);
+    if ( lutIfmConn == nullptr )
+    {
+        return returnOp;
+    }
+
+    // Check if the LUT operation's IFM has exactly one writer (the Dequantize operation)
+    auto lutIfmTensor = lutIfmConn->tensor.get();
+    if ( lutIfmTensor == nullptr || lutIfmTensor->Writers().size() != 1 )
+    {
+        return returnOp;
+    }
+
+    // Get the Dequantize operation
+    auto dequantOp = lutIfmTensor->Writers().front().get();
+    if ( dequantOp == nullptr || dequantOp->Type() != OpType::Dequantize )
+    {
+        return returnOp;
+    }
+
+    // Pattern matched: Dequantize -> LUT(Exp/Log/Elu) -> Quantize
+    // Now we can bypass the float32 steps and connect LUT directly to quantized IFM/OFM
+
+    // Get the Dequantize operation's IFM (the original quantized input)
+    auto *dequantIfmConn = dequantOp->Input(TensorUsage::IFM);
+    if ( dequantIfmConn == nullptr )
+    {
+        return returnOp;
+    }
+
+    // Create a new LUT operation that operates on quantized data
+    auto newLutOp = std::make_shared<Operation>(lutOpType);
+
+    // Connect the original quantized input to the new LUT operation
+    newLutOp->ConnectInput(TensorUsage::IFM, dequantIfmConn->tensor)
+        .Set(dequantIfmConn->shape)
+        .Set(dequantIfmConn->quantization);
+
+    // Connect the Quantize's output (quantized output) to the new LUT operation
+    newLutOp->ConnectOutput(TensorUsage::OFM, ofmConn->tensor)
+        .Set(ofmConn->shape)
+        .Set(ofmConn->quantization);
+
+    // Copy the LUT if present (for LUT-based operations)
+    auto lutInput = lutOp->Input(TensorUsage::LUT);
+    if ( lutInput != nullptr )
+    {
+        newLutOp->ConnectInput(TensorUsage::LUT, lutInput->tensor)
+            .Set(lutInput->quantization);
+    }
+
+    returnOp = newLutOp.get();
+    RecordOptimisation(*operation, returnOp);
+
+    // Disconnect the old operations
+    operation->Disconnect();
+    lutOp->Disconnect();
+    dequantOp->Disconnect();
+
     return returnOp;
 }
 
