@@ -102,6 +102,9 @@ static const std::set<OpType> s_supportedOpTypes = {
     OpType::Log,
     OpType::UnidirectionalSequenceLstm,
     OpType::Neg,
+    OpType::Variable,
+    OpType::VariableRead,
+    OpType::VariableWrite,
 };
 
 static const std::set<DataType> s_supportedDataTypes = {

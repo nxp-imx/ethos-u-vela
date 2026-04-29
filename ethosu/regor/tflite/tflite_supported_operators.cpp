@@ -50,6 +50,9 @@ static const std::unordered_set<OpType> s_noQuant = {
     OpType::ReduceAny,
     OpType::ExpandDims,
     OpType::MemoryCopy,
+    OpType::Variable,
+    OpType::VariableRead,
+    OpType::VariableWrite,
 };
 
 constexpr int MAX_MEAN_KERNEL_SIZE = 64 * 64;
@@ -1051,12 +1054,100 @@ bool SupportedDTypes(const Operation *op, const std::set<DataType> &supportedDat
             auto type = conn.tensor->Type();
             if ( (IsIFM(usage) || IsOFM(usage)) && supportedDataTypes.count(type) == 0 )
             {
-                Failure(op, fmt::format("Operation has tensor with unsupported DataType {}", DataTypeToString(type)));
+                Failure(op,
+                    fmt::format("Operation has tensor with unsupported DataType {} ({})", DataTypeToString(type),
+                        conn.tensor->Name()));
                 return false;
             }
         }
     }
     return true;
+}
+
+bool SupportedVariableDTypes(const Operation *op, const std::set<DataType> &supportedDataTypes)
+{
+    auto checkResource = [op](const TensorConnection *conn) -> bool
+    {
+        if ( conn && conn->tensor->Type() != DataType::Resource )
+        {
+            Failure(op,
+                fmt::format("Variable handle tensor {} must be Resource, got {}", conn->tensor->Name(),
+                    DataTypeToString(conn->tensor->Type())));
+            return false;
+        }
+        return true;
+    };
+
+    auto checkData = [op, &supportedDataTypes](const TensorConnection *conn) -> bool
+    {
+        if ( !conn || conn->tensor->Type() == DataType::None )
+        {
+            return true;
+        }
+        auto type = conn->tensor->Type();
+        if ( supportedDataTypes.count(type) == 0 )
+        {
+            Failure(op, fmt::format("Variable data tensor {} has unsupported DataType {}", conn->tensor->Name(), DataTypeToString(type)));
+            return false;
+        }
+        return true;
+    };
+
+    auto checkRequiredData = [op, &checkData](const TensorConnection *conn) -> bool
+    {
+        if ( !conn || conn->tensor->Type() == DataType::None )
+        {
+            Failure(op, "Variable op must have a data tensor");
+            return false;
+        }
+        return checkData(conn);
+    };
+
+    if ( op->Type() == OpType::Variable )
+    {
+        auto ofmConn = op->Output(TensorUsage::OFM);
+        if ( !ofmConn )
+        {
+            Failure(op, "Variable op must output a Resource tensor");
+            return false;
+        }
+        return checkResource(ofmConn);
+    }
+
+    if ( op->Type() == OpType::VariableRead )
+    {
+        auto paramsConn = op->Input(TensorUsage::Params);
+        auto ifmConn = op->Input(TensorUsage::IFM);
+        if ( !paramsConn && (!ifmConn || ifmConn->tensor->Type() == DataType::None) )
+        {
+            Failure(op, "VariableRead op must have a Resource handle or a data IFM");
+            return false;
+        }
+        if ( !checkResource(paramsConn) )
+        {
+            return false;
+        }
+        return checkData(ifmConn) && checkRequiredData(op->Output(TensorUsage::OFM));
+    }
+
+    if ( op->Type() == OpType::VariableWrite )
+    {
+        auto paramsConn = op->Input(TensorUsage::Params);
+        auto ofmConn = op->Output(TensorUsage::OFM);
+        if ( !paramsConn && (!ofmConn || ofmConn->tensor->Type() == DataType::None) )
+        {
+            Failure(op, "VariableWrite op must have a Resource handle or a data OFM");
+            return false;
+        }
+        if ( !checkResource(paramsConn) )
+        {
+            return false;
+        }
+        return checkRequiredData(op->Input(TensorUsage::IFM)) && checkData(ofmConn);
+    }
+
+    assert(false && "Expected variable operation");
+    return false;
 }
 
 }  // namespace
@@ -1074,6 +1165,9 @@ TfLiteSupportedOperators::TfLiteSupportedOperators(int64_t maxWeightSum8Bit, int
     supportedDTypes = {[&supportedDataTypes](const Operation *op) -> bool
         { return SupportedDTypes(op, supportedDataTypes); },
         fmt::format("Feature-map dataTypes must be one of {}", dTypes)};
+    variableDTypes = {[&supportedDataTypes](const Operation *op) -> bool
+        { return SupportedVariableDTypes(op, supportedDataTypes); },
+        fmt::format("Variable handle tensors must be Resource. Variable data tensors must be one of {}", dTypes)};
 
     mustHaveIFM = {&MustHaveIFM, "Operations must have at least one IFM."};
     mustHaveOFM = {&MustHaveOFM, "Operations must have at least one OFM."};
@@ -1140,11 +1234,25 @@ TfLiteSupportedOperators::TfLiteSupportedOperators(int64_t maxWeightSum8Bit, int
     for ( OpType type : supportedOpTypes )
     {
         // generic constraints
-        opConstraints[type].push_back(&supportedDTypes);
-        opConstraints[type].push_back(&mustHaveIFM);
-        opConstraints[type].push_back(&mustHaveOFM);
-        opConstraints[type].push_back(&tensMustHaveShape);
         opConstraints[type].push_back(&tensDimMustBeStatic);
+        // variable constraints
+        if ( IsVariable(type) )
+        {
+            opConstraints[type].push_back(&variableDTypes);
+        }
+        else
+        {
+            opConstraints[type].push_back(&supportedDTypes);
+            opConstraints[type].push_back(&tensMustHaveShape);
+        }
+        if ( type != OpType::Variable && type != OpType::VariableRead )
+        {
+            opConstraints[type].push_back(&mustHaveIFM);
+        }
+        if ( type != OpType::Variable && type != OpType::VariableWrite )
+        {
+            opConstraints[type].push_back(&mustHaveOFM);
+        }
         // quantization constraints
         if ( s_noQuant.find(type) == std::end(s_noQuant) )
         {

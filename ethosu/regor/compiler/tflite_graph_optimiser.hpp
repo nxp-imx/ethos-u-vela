@@ -97,6 +97,7 @@ private:
     Operation *ConvertTanhSigmoidToLUT16(Operation *const op);
 
     // Rewrite functions
+    Operation *LowerVariables(Graph *const graph, Operation *const operation);
     Operation *SupportedOperatorChecks(Graph *const graph, Operation *const operation);
     Operation *ClampActivations(Graph *const graph, Operation *const operation);
     Operation *ConvertConvolutionGroup(Graph *const graph, Operation *const operation);
@@ -215,6 +216,12 @@ public:
                 // _supportedOperators->Check(newOp)
                 // before replacing a pattern with newOp
                 &TFLiteGraphOptimiser::RewriteSpaceToBatchConvBatchToSpace,
+            }
+        },
+        {
+            {},
+            {
+                &TFLiteGraphOptimiser::LowerVariables,
             }
         },
         {

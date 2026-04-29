@@ -96,9 +96,9 @@ enum class OpType : uint16_t
     If,
     While,
     // Yield
-    // Variable
-    // VariabeWrite
-    // VariableRead
+    Variable,
+    VariableWrite,
+    VariableRead,
     // ConstShape
 
     // Regor Internal Operators
@@ -317,6 +317,11 @@ constexpr inline bool IsControlFlow(OpType opType)
 constexpr inline bool IsRescale(OpType opType)
 {
     return opType == OpType::Rescale || opType == OpType::Quantize;
+}
+
+constexpr inline bool IsVariable(OpType opType)
+{
+    return opType == OpType::Variable || opType == OpType::VariableRead || opType == OpType::VariableWrite;
 }
 
 }  // namespace regor

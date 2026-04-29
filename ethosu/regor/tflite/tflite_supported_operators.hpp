@@ -67,6 +67,7 @@ protected:
     ConstraintCheck tensMustHaveShape;
     ConstraintCheck tensDimMustBeStatic;
     ConstraintCheck supportedDTypes;
+    ConstraintCheck variableDTypes;
     ConstraintCheck tensQuantized;
     ConstraintCheck quantizationScaleShiftPositive;
     ConstraintCheck fcWeightShape;

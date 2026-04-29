@@ -1,5 +1,5 @@
 //
-// SPDX-FileCopyrightText: Copyright 2025 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// SPDX-FileCopyrightText: Copyright 2025-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -651,5 +651,40 @@ TEST_CASE("Supported operators EthosU85")
             REQUIRE(supportedOps->Check(op.get()) == true);
             op->Disconnect();
         }
+    }
+
+    SECTION("ConstraintVariableDtypes")
+    {
+        auto resource = CreateTensor("resource", Shape(), DataType::Resource);
+        auto data = CreateTensor("data", Shape(1, 8, 8, 1), DataType::Int8);
+
+        auto variableOp = std::make_shared<Operation>(OpType::Variable);
+        variableOp->ConnectOutput(TensorUsage::OFM, resource);
+        REQUIRE(supportedOps->Check(variableOp.get()) == true);
+        variableOp->Disconnect();
+
+        auto readOp = std::make_shared<Operation>(OpType::VariableRead);
+        readOp->ConnectInput(TensorUsage::Params, resource);
+        readOp->ConnectOutput(TensorUsage::OFM, data);
+        REQUIRE(supportedOps->Check(readOp.get()) == true);
+        readOp->Disconnect();
+
+        auto writeOp = std::make_shared<Operation>(OpType::VariableWrite);
+        writeOp->ConnectInput(TensorUsage::Params, resource);
+        writeOp->ConnectInput(TensorUsage::IFM, data);
+        REQUIRE(supportedOps->Check(writeOp.get()) == true);
+        writeOp->Disconnect();
+
+        auto resourceDataOp = std::make_shared<Operation>(OpType::VariableWrite);
+        resourceDataOp->ConnectInput(TensorUsage::Params, resource);
+        resourceDataOp->ConnectInput(TensorUsage::IFM, resource);
+        REQUIRE(supportedOps->Check(resourceDataOp.get()) == false);
+        resourceDataOp->Disconnect();
+
+        auto dataHandleOp = std::make_shared<Operation>(OpType::VariableRead);
+        dataHandleOp->ConnectInput(TensorUsage::Params, data);
+        dataHandleOp->ConnectOutput(TensorUsage::OFM, data);
+        REQUIRE(supportedOps->Check(dataHandleOp.get()) == false);
+        dataHandleOp->Disconnect();
     }
 }

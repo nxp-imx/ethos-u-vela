@@ -40,6 +40,7 @@ class GraphIrOptimiser : public GraphOptimiser
     using GraphOptStepArray = std::vector<RewriteFunctions<GraphIrOptimiser>>;
 
 private:
+    Operation *LowerVariables(Graph *const graph, Operation *const operation);
     Operation *ConstPropagation(Graph *const graph, Operation *const operation);
     Operation *RewriteConst(Graph *const graph, Operation *const operation);
     Operation *RewriteIdentityTranspose(Graph *const graph, Operation *const operation);
@@ -125,6 +126,7 @@ private:
         {
             {},
             {
+                &GraphIrOptimiser::LowerVariables,
                 &GraphIrOptimiser::RewriteConst,
                 &GraphIrOptimiser::RewriteIdentityTranspose,
             },

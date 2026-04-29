@@ -308,7 +308,7 @@ std::unique_ptr<const uint8_t[]> TfLiteWriter::SerialiseImpl(const std::vector<s
         }
         for ( const auto &tensor : graph->Outputs() )
         {
-            if ( graph->IsPlaceholder(tensor.get()) ) continue;
+            if ( graph->IsPlaceholder(tensor.get()) || graph->IsPersistent(tensor.get()) ) continue;
 
             outputs.push_back(SerialisedTensorIndex(tensor.get(), tensor_address_map, *graph));
         }

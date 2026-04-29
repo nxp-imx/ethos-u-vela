@@ -187,6 +187,44 @@ Tensor *GraphIrOptimiser::ConvertInt4Tensors(Graph *graph, Tensor *tensor)
     return tensor;
 }
 
+// Lower VariableRead/VariableWrite into MemoryCopy
+Operation *GraphIrOptimiser::LowerVariables(Graph *const graph, Operation *const operation)
+{
+    Operation *returnOp = operation;
+    OpType opType = operation->Type();
+    if ( opType == OpType::VariableWrite )
+    {
+        auto *ofmConn = operation->Output(TensorUsage::OFM);
+        assert(ofmConn);
+        if ( ofmConn->tensor->IsConstant() )
+        {
+            LOG_WARN("Constant VariableWrite input {} will be ignored\n", ofmConn->tensor->Name());
+        }
+
+        // Replace with MemoryCopy
+        auto identityOp = std::make_shared<Operation>(OpType::MemoryCopy);
+        returnOp = identityOp.get();
+        ReplaceOperation(operation, identityOp.get());
+        RecordOptimisation(*operation, identityOp.get());
+    }
+    else if ( opType == OpType::VariableRead )
+    {
+        auto *ifmConn = operation->Input(TensorUsage::IFM);
+        assert(ifmConn);
+        if ( ifmConn->tensor->IsConstant() )
+        {
+            LOG_WARN("Constant VariableRead output {} will be ignored\n", ifmConn->tensor->Name());
+        }
+
+        // Replace with MemoryCopy
+        auto identityOp = std::make_shared<Operation>(OpType::MemoryCopy);
+        returnOp = identityOp.get();
+        ReplaceOperation(operation, identityOp.get());
+        RecordOptimisation(*operation, identityOp.get());
+    }
+    return returnOp;
+}
+
 Operation *GraphIrOptimiser::ConvertAttributes(Graph *const graph, Operation *const operation)
 {
     UNUSED(graph);
@@ -3440,8 +3478,8 @@ Operation *GraphIrOptimiser::MoveSplitSliceToConsumer(Graph *const, Operation *c
 
             // Don't move to CPU, Reshape, Tile, Scatter or Gather operations
             // low-level implementation of TILE requires unsliced inputs
-            if ( cons->Type() == OpType::Passthrough || IsReshape(cons->Type()) || cons->Type() == OpType::Tile ||
-                 cons->Type() == OpType::Scatter || cons->Type() == OpType::Gather || IsControlFlow(cons->Type()) )
+            if ( cons->Type() == OpType::Passthrough || IsReshape(cons->Type()) || cons->Type() == OpType::Tile || cons->Type() == OpType::Scatter ||
+                 cons->Type() == OpType::Gather || IsControlFlow(cons->Type()) || IsVariable(cons->Type()) )
             {
                 return operation;
             }
@@ -3569,8 +3607,8 @@ Operation *GraphIrOptimiser::MoveConcatSliceToProducer(Graph *const graph, Opera
     const auto producer = intermediate->Writers().front();  // O1/O2 in above graph
     assert(producer);
     const auto prodOpType = producer->Type();
-    if ( prodOpType == OpType::Passthrough || prodOpType == OpType::Tile || prodOpType == OpType::Scatter ||
-         prodOpType == OpType::Gather || IsReshape(prodOpType) || IsDataLayout(prodOpType) || IsControlFlow(prodOpType) )
+    if ( prodOpType == OpType::Passthrough || prodOpType == OpType::Tile || prodOpType == OpType::Scatter || prodOpType == OpType::Gather ||
+         IsReshape(prodOpType) || IsDataLayout(prodOpType) || IsControlFlow(prodOpType) || IsVariable(prodOpType) )
     {
         return operation;
     }

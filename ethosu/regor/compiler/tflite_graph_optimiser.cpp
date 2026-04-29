@@ -2648,7 +2648,7 @@ Operation *TFLiteGraphOptimiser::ConvertZeroPoint(Graph *const graph, Operation 
         opType == OpType::AvgPool || opType == OpType::Resize || opType == OpType::CLZ || opType == OpType::SHL || opType == OpType::Div;
     for ( auto [usage, ifmConn] : operation->Inputs().pairs() )
     {
-        if ( IsIFM(usage) )
+        if ( IsIFM(usage) && ifmConn.tensor->Type() != DataType::None )
         {
             if ( zeroPoint0ForType || DataTypeSizeBits(ifmConn.tensor->Type()) >= 32 )
                 ifmConn.quantization.zeroPoints.clear();
@@ -2656,7 +2656,7 @@ Operation *TFLiteGraphOptimiser::ConvertZeroPoint(Graph *const graph, Operation 
     }
     for ( auto [usage, ofmConn] : operation->Outputs().pairs() )
     {
-        if ( IsOFM(usage) )
+        if ( IsOFM(usage) && ofmConn.tensor->Type() != DataType::None )
         {
             if ( zeroPoint0ForType || opType == OpType::ArgMax ) ofmConn.quantization.zeroPoints.clear();
         }
@@ -3157,6 +3157,35 @@ static std::shared_ptr<Tensor> SliceConstTensor1D(
 
 namespace
 {
+
+std::string GetVariableIdentityFromHandle(const Operation *const variableOp)
+{
+    assert(variableOp);
+    assert(variableOp->Type() == OpType::Variable);
+
+    const auto *passthrough = static_cast<const tflite::Operator *>(variableOp->Passthrough());
+    assert(passthrough);
+
+    const auto *options = passthrough->builtin_options_as_VarHandleOptions();
+    assert(options);
+    assert(options->shared_name());
+    const std::string container = options->container() ? options->container()->str() : std::string();
+    return std::to_string(int(container.size())) + ":" + container + options->shared_name()->str();
+}
+
+const Operation *GetVariableHandleForResource(const TensorConnection *const resourceConn)
+{
+    assert(resourceConn);
+    assert(resourceConn->tensor);
+    const auto &writers = resourceConn->tensor->Writers();
+    assert(writers.size() == 1);
+
+    const Operation *variableOp = writers.front().get();
+    assert(variableOp);
+    assert(variableOp->Type() == OpType::Variable);
+    return variableOp;
+}
+
 void DisconnectActivation(Operation *const op)
 {
     assert(TfLiteMapping::CanFuseActivationFunction(op));
@@ -3171,7 +3200,50 @@ void DisconnectActivation(Operation *const op)
     activation->SetPassthroughOp();
     activation->Disconnect();
 }
+
 }  // namespace
+
+// Lower TFLite Variable/VariableRead/VariableWrite to GraphIR Variable/VariableRead/VariableWrite
+Operation *TFLiteGraphOptimiser::LowerVariables(Graph *const graph, Operation *const operation)
+{
+    const OpType type = operation->Type();
+    if ( type != OpType::VariableRead && type != OpType::VariableWrite )
+    {
+        return operation;
+    }
+
+    // Figure out variable name
+    const auto *resourceConn = operation->Input(TensorUsage::Params);
+    assert(resourceConn);
+    const Operation *variableOp = GetVariableHandleForResource(resourceConn);
+    const std::string variableName = GetVariableIdentityFromHandle(variableOp);
+
+    // Create a new variable tensor and attach it
+    std::shared_ptr<Tensor> var;
+    if ( type == OpType::VariableRead )
+    {
+        const auto *ofmConn = operation->Output(TensorUsage::OFM);
+        var = ofmConn->tensor->Clone();
+        operation->ConnectInput(TensorUsage::IFM, var).Set(ofmConn->quantization);
+    }
+    else if ( type == OpType::VariableWrite )
+    {
+        const auto *ifmConn = operation->Input(TensorUsage::IFM);
+        var = ifmConn->tensor->Clone();
+        operation->ConnectOutput(TensorUsage::OFM, var).Set(ifmConn->quantization);
+
+        // Mark this tensor as output to we can reach it
+        graph->AddOutput(var);
+    }
+    var->SetBuffer(nullptr);
+    var->SetName(variableName);
+    graph->AddPersistent(var);
+
+    // Remove connection to the Variable op
+    operation->DisconnectInputInvalidatingInputs(TensorUsage::Params);
+
+    return operation;
+}
 
 Operation *TFLiteGraphOptimiser::SupportedOperatorChecks(Graph *const graph, Operation *const operation)
 {
