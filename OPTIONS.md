@@ -291,10 +291,10 @@ vela network.tflite --max-block-dependency 0
 
 ### Optimise
 
-Set the optimisation strategy. The Size strategy results in minimal SRAM usage
-(it does not use arena cache memory area size).  The Performance strategy
-results in maximal performance (it uses the arena cache memory area size if
-specified either via the CLI option of Vela configuration file).
+Set the optimisation strategy. The Size strategy prioritises lower memory usage.
+The Performance strategy prioritises inference speed and uses `arena_cache_size`
+as a memory target for performance optimisations, if specified either via the CLI
+option or a Vela configuration file.
 **Type: String**  
 **Default: Performance**  
 **Choices: [Size, Performance]**  
@@ -308,8 +308,12 @@ vela network.tflite --optimise Size
 Set the size of the arena cache memory area, in bytes.  If specified, this
 option overrides the memory mode attribute with the same name in a Vela
 configuration file.  If neither this nor the memory mode attribute are specified
-then a size equal to the maximum address supported by the Ethos-U is used.  This
-option is intended to be used with the `--optimise Performance` option.  
+then a size equal to the maximum address supported by the Ethos-U is used.
+
+How this value is used depends on both the optimisation strategy and the selected
+memory mode; see [Memory Modes](#memory-modes).  Vela prints a warning when
+--arena-cache-size is explicitly specified together with --optimise Size.
+
 **Type: Integer**  
 **Choices: [ >= 0]**  
 
@@ -899,24 +903,44 @@ Please note that all of the above attributes must have values that correspond to
 and the TensorFlow Lite for Microcontrollers Application.  This is because the compiler does not have any direct control
 over these other components.
 
+The effect of `arena_cache_size` depends on the selected memory mode and optimisation strategy, as summarised below.  A
+soft target guides performance optimisations but may be exceeded, while a hard limit is enforced during allocation.
+
+| Memory mode | `--optimise Performance` | `--optimise Size` |
+| --- | --- | --- |
+| SRAM Only | Guides optimisation. May be exceeded. | Ignored. |
+| Shared SRAM | Guides optimisation. May be exceeded. | Ignored. |
+| Dedicated SRAM | Guides optimisation. Must not be exceeded. | Does not guide optimisation. Must not be exceeded. |
+
+When `arena_cache_size` guides optimisation, Vela uses it when choosing options such as cascading, stripe sizes and
+buffering.  Larger values may allow more memory-intensive performance optimisations, while smaller values encourage
+memory-saving alternatives.
+
+See [Arena Cache Size](#arena-cache-size) for the option description.
+
 ### Sram Only Mode
 
 In this mode, the Embedded NPU only has access to SRAM memory.  The compiler will make use of two regions in the SRAM,
 which may be separate or contiguous.  One region is used for the `const_mem_area` and the other region is used for the
 `arena_mem_area`.  It is assumed that SRAM outside of these regions will be used by other software in the system (e.g.
 TensorFlow Lite for Microcontrollers or an RTOS running on the Cortex-M CPU).  The `cache_mem_area` is not used.  The
-`arena_cache_size` refers to the size of the `arena_mem_area`. The TensorFlow Lite for Microcontrollers Tensor Arena
-will contain all of the network input, output, and intermediate tensors, including the Ethos-U scratch tensor which
-contains the NPU's internal working buffers.
+`arena_cache_size` refers to the size of the `arena_mem_area`, but is not enforced as a hard allocation limit.  With
+`--optimise Performance`, Vela uses it as a target but may produce a network requiring a larger arena.  With
+`--optimise Size`, the value is ignored and the arena requirement is determined independently.  The TensorFlow Lite
+for Microcontrollers Tensor Arena will contain all of the network input, output, and intermediate tensors, including
+the Ethos-U scratch tensor which contains the NPU's internal working buffers.
 
 ### Shared Sram Mode
 
 In this mode, the Embedded NPU has access to SRAM which is used for the `arena_mem_area`.  It also has access to some
 other type of memory (e.g. Flash or DRAM) that is used for the `const_mem_area`.  The `cache_mem_area` is not used.  The
-`arena_cache_size` refers to the size of the `arena_mem_area`.  It is assumed that SRAM outside of the `arena_mem_area`
-will be used by other software in the system (e.g. TensorFlow Lite for Microcontrollers or an RTOS running on the
-Cortex-M CPU).  The TensorFlow Lite for Microcontrollers Tensor Arena will contain all of the network input, output, and
-intermediate tensors, including the Ethos-U scratch tensor which contains the NPU's internal working buffers.
+`arena_cache_size` refers to the size of the `arena_mem_area`, but is not enforced as a hard allocation limit.  With
+`--optimise Performance`, Vela uses it as a target but may produce a network requiring a larger arena.  With
+`--optimise Size`, the value is ignored and the arena requirement is determined independently.  It is assumed that SRAM
+outside of the `arena_mem_area` will be used by other software in the system (e.g. TensorFlow Lite for Microcontrollers
+or an RTOS running on the Cortex-M CPU).  The TensorFlow Lite for Microcontrollers Tensor Arena will contain all of the
+network input, output, and intermediate tensors, including the Ethos-U scratch tensor which contains the NPU's internal
+working buffers.
 
 ### Dedicated Sram Mode
 
@@ -924,7 +948,9 @@ In this mode, the Embedded NPU has access to SRAM which is used for the `cache_m
 this memory is entirely dedicated to the Embedded NPU, as no support is provided for allocating parts of this at
 run-time.  It also has access to some other type of memory (e.g. DRAM).  The compiler will make use of two regions in
 this other type of memory, which may be separate or contiguous.  One region is used for the `const_mem_area` and
-the other region is used for the `arena_mem_area`.  The `arena_cache_size` refers to the size of the `cache_mem_area`.
+the other region is used for the `arena_mem_area`.  The `arena_cache_size` refers to the size of the `cache_mem_area`
+and defines the maximum dedicated SRAM that Vela may allocate for cache/staging usage.  This value must not be exceeded.
+With `--optimise Performance`, it also guides optimisation.  With `--optimise Size`, it does not guide optimisation.
 It is assumed that memory outside of those regions will be used by other software in the system (e.g. TensorFlow Lite
 for Microcontrollers or an RTOS running on the Cortex-M CPU).  The TensorFlow Lite for Microcontrollers Tensor Arena
 will contain all of the network input, output, and intermediate tensors, including the Ethos-U scratch tensor which
