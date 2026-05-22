@@ -1,6 +1,7 @@
 //
 // SPDX-FileCopyrightText: Copyright 2023-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
 // SPDX-FileCopyrightText: Copyright 2025 Meta Platforms, Inc. and affiliates.
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -20,6 +21,7 @@
 
 #include "tflite_model_semantics.hpp"
 
+#include "common/logging.hpp"
 #include "tflite_mapping.hpp"
 
 #include <fmt/format.h>
@@ -1149,14 +1151,25 @@ void TFLiteModelSemantics::Check()
                         BuiltinOperator(opcode->deprecated_builtin_code()) :
                         opcode->builtin_code();
 
-                for ( const auto &constraintFunc : genericOpConstraints )
+                try
                 {
-                    constraintFunc(*op, *subgraph, builtinOperator, context);
-                }
+                    for ( const auto &constraintFunc : genericOpConstraints )
+                    {
+                        constraintFunc(*op, *subgraph, builtinOperator, context);
+                    }
 
-                for ( const auto &constraintFunc : specificOpConstraints[builtinOperator] )
+                    for ( const auto &constraintFunc : specificOpConstraints[builtinOperator] )
+                    {
+                        constraintFunc(*op, *subgraph, builtinOperator, context);
+                    }
+                }
+                catch ( const InvalidTfLiteException &e )
                 {
-                    constraintFunc(*op, *subgraph, builtinOperator, context);
+                    LOG_WARN(
+                        "Warning: Unsupported TensorFlow Lite semantics for {} '{}'. Placing on CPU instead\n"
+                        " - {}\n"
+                        "   {}\n",
+                        e.BuiltinOperatorName(), e.TensorName(), e.Constraint(), e.Extra());
                 }
             }
         }
