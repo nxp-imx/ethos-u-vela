@@ -20,6 +20,7 @@
 
 #include "tflite_model_semantics.hpp"
 
+#include "common/logging.hpp"
 #include "tflite_mapping.hpp"
 
 #include <fmt/format.h>
@@ -1052,14 +1053,25 @@ void TFLiteModelSemantics::Check()
                         BuiltinOperator(opcode->deprecated_builtin_code()) :
                         opcode->builtin_code();
 
-                for ( const auto &constraintFunc : genericOpConstraints )
+                try
                 {
-                    constraintFunc(*op, *subgraph, builtinOperator, *buffers);
-                }
+                    for ( const auto &constraintFunc : genericOpConstraints )
+                    {
+                        constraintFunc(*op, *subgraph, builtinOperator, *buffers);
+                    }
 
-                for ( const auto &constraintFunc : specificOpConstraints[builtinOperator] )
+                    for ( const auto &constraintFunc : specificOpConstraints[builtinOperator] )
+                    {
+                        constraintFunc(*op, *subgraph, builtinOperator, *buffers);
+                    }
+                }
+                catch ( const InvalidTfLiteException &e )
                 {
-                    constraintFunc(*op, *subgraph, builtinOperator, *buffers);
+                    LOG_WARN(
+                        "Warning: Unsupported TensorFlow Lite semantics for {} '{}'. Placing on CPU instead\n"
+                        " - {}\n"
+                        "   {}\n",
+                        e.BuiltinOperatorName(), e.TensorName(), e.Constraint(), e.Extra());
                 }
             }
         }
