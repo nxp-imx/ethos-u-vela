@@ -1,0 +1,53 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-06-02T02:40:45Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.26"
+  },
+  "name": "ethos-u-vela-lf-6.18.20-2.0.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/e5c1d6ec-1bd1-4cba-93d3-5c460c10b883",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-e5c1d6ec-1bd1-4cba-93d3-5c460c10b883",
+      "name": "ethos-u-vela",
+      "versionInfo": "lf-6.18.20-2.0.0",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "downloadLocation": "https://github.com/nxp-imx/ethos-u-vela -b lf-6.18.20-2.0.0",
+      "originator": "Organization: NXP",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-e5c1d6ec-1bd1-4cba-93d3-5c460c10b883---d5108197-105f-439b-8975-73643de997d0",
+      "name": "ethos-u-vela",
+      "versionInfo": "5.0.0",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "homepage": "https://git.mlplatform.org/ml/ethos-u/ethos-u-vela.git/",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: ethos-u-vela",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-e5c1d6ec-1bd1-4cba-93d3-5c460c10b883"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-e5c1d6ec-1bd1-4cba-93d3-5c460c10b883",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-e5c1d6ec-1bd1-4cba-93d3-5c460c10b883---d5108197-105f-439b-8975-73643de997d0"
+    }
+  ]
+}
