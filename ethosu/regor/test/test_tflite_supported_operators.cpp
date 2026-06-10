@@ -342,6 +342,18 @@ TEST_CASE("Supported operators Common")
         op->Disconnect();
     }
 
+    SECTION("ConstraintSqrt")
+    {
+        // Sqrt is supported with 8-bit input/output (the folded Dequantize->Sqrt->Quantize path,
+        // later converted to a LUT by ConvertSqrtToLUT). Wider integer types are rejected.
+        auto op = CreateOperation(OpType::Sqrt, Shape(1, 10, 10, 1), DataType::Int8, Shape(1, 10, 10, 1), DataType::Int8);
+        REQUIRE(supportedOps->Check(op.get()) == true);
+        op->Input(TensorUsage::IFM)->tensor->ChangeType(DataType::Int32);
+        op->Output(TensorUsage::OFM)->tensor->ChangeType(DataType::Int32);
+        REQUIRE(supportedOps->Check(op.get()) == false);
+        op->Disconnect();
+    }
+
     SECTION("ConstraintConstParams")
     {
         auto op = CreateOperation(OpType::Slice, Shape(1, 10, 10, 1), DataType::Int8, Shape(1, 10, 10, 1), DataType::Int8);

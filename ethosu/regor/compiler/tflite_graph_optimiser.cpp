@@ -648,6 +648,101 @@ Operation *TFLiteGraphOptimiser::ConvertLogToLUT(Graph *const graph, Operation *
 }
 
 
+// Convert SQRT operations to LUT. Pairs with RewriteDequantizeSqrtQuantize, which produces the
+// quantized int8 Sqrt from a Dequantize->Sqrt->Quantize triple.
+Operation *TFLiteGraphOptimiser::ConvertSqrtToLUT(Graph *const graph, Operation *const operation)
+{
+    UNUSED(graph);
+    Operation *returnOp = operation;
+    if ( operation->Type() != OpType::Sqrt )
+    {
+        return returnOp;
+    }
+    const auto &ifmConn = operation->Input(TensorUsage::IFM0);
+    DataType ifmType = ifmConn->tensor->Type();
+    if ( (ifmType & DataType::Bits8) == DataType::Bits8 )
+    {
+        // Domain guard: sqrt is undefined for x < 0; clamp negatives (and zero) to 0.
+        returnOp = ConvertToLUT8(
+            operation, [](double x) -> float { return x <= 0.0 ? 0.0f : std::sqrt(float(x)); }, "Sqrt");
+        RecordOptimisation(*operation, returnOp);
+        operation->Disconnect();
+    }
+    // TODO(int16): ConvertToInterpolatingLUT16 with the same domain guard if ever needed.
+    return returnOp;
+}
+
+
+// Rewrite the pattern Dequantize(int8->f32) -> Sqrt(f32) -> Quantize(f32->int8) into a single
+// quantized int8->int8 Sqrt.
+Operation *TFLiteGraphOptimiser::RewriteDequantizeSqrtQuantize(Graph *const graph, Operation *const operation)
+{
+    UNUSED(graph);
+    Operation *returnOp = operation;
+
+    // Match the tail of the pattern: a Quantize whose IFM is produced solely by a Sqrt.
+    if ( operation->Type() != OpType::Quantize )
+    {
+        return returnOp;
+    }
+    const auto ofmConn = operation->Output(TensorUsage::OFM);
+    const auto quantIfmConn = operation->Input(TensorUsage::IFM);
+    if ( ofmConn == nullptr || quantIfmConn == nullptr ) return returnOp;
+
+    auto sqrtOfm = quantIfmConn->tensor.get();
+    if ( sqrtOfm == nullptr || sqrtOfm->Writers().size() != 1 || sqrtOfm->Readers().size() != 1 )
+    {
+        return returnOp;  // Sqrt output must feed only this Quantize
+    }
+    auto sqrtOp = sqrtOfm->Writers().front().get();
+    if ( sqrtOp == nullptr || sqrtOp->Type() != OpType::Sqrt ) return returnOp;
+
+    const auto sqrtIfmConn = sqrtOp->Input(TensorUsage::IFM0);
+    if ( sqrtIfmConn == nullptr ) return returnOp;
+    auto dequantOfm = sqrtIfmConn->tensor.get();
+    if ( dequantOfm == nullptr || dequantOfm->Writers().size() != 1 || dequantOfm->Readers().size() != 1 )
+    {
+        return returnOp;  // Dequantize output must feed only this Sqrt
+    }
+    auto dequantOp = dequantOfm->Writers().front().get();
+    if ( dequantOp == nullptr || dequantOp->Type() != OpType::Dequantize ) return returnOp;
+
+    const auto dequantIfmConn = dequantOp->Input(TensorUsage::IFM0);
+    if ( dequantIfmConn == nullptr ) return returnOp;
+
+    // Only an int8/uint8 input that produces a same-type output collapses into a single quantized
+    // Sqrt (and later a 256-entry LUT). Anything else (e.g. a genuine float Sqrt) is left for the CPU.
+    DataType ifmType = dequantIfmConn->tensor->Type();
+    if ( (ifmType & DataType::Bits8) != DataType::Bits8 || ifmType != ofmConn->tensor->Type() )
+    {
+        return returnOp;  // TODO(int16): support Int16 via the interpolating LUT path.
+    }
+
+    // Build the replacement: a quantized Sqrt straight from the original int8 input to the int8
+    // output. ConvertSqrtToLUT (run after SupportedOperatorChecks) turns it into an NPU LUT.
+    auto newOp = std::make_shared<Operation>(OpType::Sqrt);
+    newOp->ConnectInput(TensorUsage::IFM0, dequantIfmConn->tensor)
+        .Set(dequantIfmConn->shape)
+        .Set(dequantIfmConn->quantization);
+    newOp->ConnectOutput(TensorUsage::OFM, ofmConn->tensor).Set(ofmConn->shape).Set(ofmConn->quantization);
+
+    // Per the step-1 contract, validate the replacement before committing to it.
+    if ( _supportedOps->Check(newOp.get()) )
+    {
+        returnOp = newOp.get();
+        RecordOptimisation(*operation, returnOp);
+        operation->Disconnect();
+        sqrtOp->Disconnect();
+        dequantOp->Disconnect();
+    }
+    else
+    {
+        newOp->Disconnect();
+    }
+    return returnOp;
+}
+
+
 // Merge Dequantize + LUT(Exp/Log/Elu) + Quantize pattern
 // This optimisation bypasses the float32 dequantize/quantize steps
 // and connects the LUT operation directly to the quantized IFM/OFM

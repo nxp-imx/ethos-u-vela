@@ -74,6 +74,7 @@ static const std::set<OpType> s_supportedOpTypes = {
     OpType::ResizeBilinear,
     OpType::ResizeNearestNeighbor,
     OpType::Rsqrt,
+    OpType::Sqrt,
     OpType::Pack,
     OpType::Unpack,
     OpType::Gelu,
