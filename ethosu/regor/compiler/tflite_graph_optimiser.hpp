@@ -104,6 +104,8 @@ private:
     Operation *ConvertExpToLUT(Graph *const graph, Operation *const operation);
     Operation *ConvertLogToLUT(Graph *const graph, Operation *const operation);
     Operation *ConvertEluToLUT(Graph *const graph, Operation *const operation);
+    Operation *ConvertSqrtToLUT(Graph *const graph, Operation *const operation);
+    Operation *RewriteDequantizeSqrtQuantize(Graph *const graph, Operation *const operation);
     Operation *MergeDequantizeLUTQuantize(Graph *const graph, Operation *const operation);
     Operation *RewritePack(Graph *const graph, Operation *const operation);
     Operation *RewriteUnpack(Graph *const graph, Operation *const operation);
@@ -210,6 +212,7 @@ public:
                 // _supportedOperators->Check(newOp)
                 // before replacing a pattern with newOp
                 &TFLiteGraphOptimiser::RewriteSpaceToBatchConvBatchToSpace,
+                &TFLiteGraphOptimiser::RewriteDequantizeSqrtQuantize,
             }
         },
         {
@@ -263,6 +266,7 @@ public:
                 &TFLiteGraphOptimiser::ConvertLeakyRelu,
                 &TFLiteGraphOptimiser::ConvertHardSwishToLUT,
                 &TFLiteGraphOptimiser::ConvertRSqrtToLUT,
+                &TFLiteGraphOptimiser::ConvertSqrtToLUT,
                 &TFLiteGraphOptimiser::ConvertEluToLUT,
                 &TFLiteGraphOptimiser::MergeDequantizeLUTQuantize,
                 &TFLiteGraphOptimiser::ConvertReverse,

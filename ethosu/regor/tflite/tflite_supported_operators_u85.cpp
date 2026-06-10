@@ -76,6 +76,7 @@ static const std::set<OpType> s_supportedOpTypes = {
     OpType::NotEqual,
     OpType::ReduceSum,
     OpType::Rsqrt,
+    OpType::Sqrt,
     OpType::ReduceMax,
     OpType::Pack,
     OpType::Unpack,
