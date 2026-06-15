@@ -1,5 +1,6 @@
 //
 // SPDX-FileCopyrightText: Copyright 2025-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
+// Copyright 2026 NXP
 //
 // SPDX-License-Identifier: Apache-2.0
 //
@@ -214,6 +215,11 @@ bool TensQuantized(const Operation *op)
 // Quantization scale shift must be positive
 bool QuantizationScaleShiftMustBePositive(const Operation *op)
 {
+    // Add/Sub are rescaled with the advanced (32-bit) elementwise path, which derives its
+    // operand scales from the IFM/IFM2-to-OFM scale ratios rather than the raw tensor scale
+    // shift. A tensor scale > 1 (negative shift) is therefore representable for these ops, so
+    // exempt them from this check (matches the legacy Python path, which has no such gate).
+    if ( op->Type() == OpType::Add || op->Type() == OpType::Sub ) return true;
     for ( const auto *list : {&op->Inputs(), &op->Outputs()} )
     {
         for ( const auto &item : list->pairs() )
