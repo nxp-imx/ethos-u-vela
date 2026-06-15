@@ -154,6 +154,32 @@ TEST_CASE("Supported operators Common")
         op->Disconnect();
     }
 
+    SECTION("ConstraintScaleShiftPositive")
+    {
+        // A tensor scale with a negative shift (scale > 1) is rejected for most ops...
+        Quantization negShift = Quantization::Unit();
+        negShift.scales = {QuantizedScale(1, -1)};
+        negShift.zeroPoints = {0};
+
+        auto mul = CreateOperation(OpType::Mul, Shape(1, 1, 1, 1), DataType::Int8, Shape(1, 1, 1, 1), DataType::Int8,
+            Shape(1, 1, 1, 1), DataType::Int8);
+        REQUIRE(supportedOps->Check(mul.get()) == true);
+        mul->Input(TensorUsage::IFM)->Set(negShift);
+        REQUIRE(supportedOps->Check(mul.get()) == false);
+        mul->Disconnect();
+
+        // ...but Add/Sub are exempt: the advanced 32-bit elementwise rescale handles scale > 1.
+        for ( auto type : {OpType::Add, OpType::Sub} )
+        {
+            auto op = CreateOperation(type, Shape(1, 1, 1, 1), DataType::Int8, Shape(1, 1, 1, 1), DataType::Int8,
+                Shape(1, 1, 1, 1), DataType::Int8);
+            REQUIRE(supportedOps->Check(op.get()) == true);
+            op->Input(TensorUsage::IFM)->Set(negShift);
+            REQUIRE(supportedOps->Check(op.get()) == true);
+            op->Disconnect();
+        }
+    }
+
     SECTION("ConstraintWeightsPrecision")
     {
         auto op = CreateOperation(OpType::DepthwiseConv2D, Shape(1, 5, 5, 1), DataType::Int8, Shape(1, 5, 5, 1), DataType::Int8);
