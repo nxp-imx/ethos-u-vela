@@ -561,22 +561,24 @@ double EthosU55Performance::EstimateAOCyclesPerElement(const PerformanceQuery &q
     size_t activationPerfIndex = 2;
 
     EthosU55OpGroup *opGroup = static_cast<EthosU55OpGroup *>(query.opGroup);
-    assert(opGroup);
-    auto activation = opGroup->begin() + 1;
-    if ( activation != opGroup->end() )
+    if ( opGroup )
     {
-        OpType activationType = activation->type;
-        if ( activationType == OpType::Sigmoid || activationType == OpType::Tanh || activationType == OpType::LUT )
+        auto activation = opGroup->begin() + 1;
+        if ( activation != opGroup->end() )
         {
-            activationPerfIndex = 0;
-        }
-        else if ( activationType == OpType::Relu || activationType == OpType::Relu0To1 || activationType == OpType::Relu6 || activationType == OpType::ReluN1To1 )
-        {
-            activationPerfIndex = 1;
-        }
-        else
-        {
-            activationPerfIndex = 2;
+            OpType activationType = activation->type;
+            if ( activationType == OpType::Sigmoid || activationType == OpType::Tanh || activationType == OpType::LUT )
+            {
+                activationPerfIndex = 0;
+            }
+            else if ( activationType == OpType::Relu || activationType == OpType::Relu0To1 || activationType == OpType::Relu6 || activationType == OpType::ReluN1To1 )
+            {
+                activationPerfIndex = 1;
+            }
+            else
+            {
+                activationPerfIndex = 2;
+            }
         }
     }
 

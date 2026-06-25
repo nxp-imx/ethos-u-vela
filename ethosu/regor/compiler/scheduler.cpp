@@ -29,6 +29,7 @@
 #include "faststorage_allocator.hpp"
 #include "live_range.hpp"
 #include "scheduler_decompose.hpp"
+#include "scheduler_packing.hpp"
 #include "tensor_allocator.hpp"
 
 #include <cassert>
@@ -95,9 +96,6 @@ std::shared_ptr<Schedule> Scheduler::Process()
 
     // Create the Max schedule template
     _maxSchedule = CreateInitialSchedule();
-
-    // TODO: Disabled until fully implemented
-    // MoveConstantData( _maxSchedule.get() );
 
     // Create the optimised Max schedule
     UpdateOpMemorySnapshot(_maxSchedule.get());
@@ -813,9 +811,108 @@ std::unique_ptr<SchedulerOpInfo> Scheduler::CreateSchedulerOpInfo(
     return opInfo;
 }
 
+
+std::unique_ptr<SchedulerOperation> Scheduler::TryExplicitBuffering(SchedulerOperation *schedOp, const SchedulerOpInfo &cost, int &stagingLimit)
+{
+    auto *ifm = schedOp->IFM(0);
+    auto *ofm = schedOp->OFM();
+    assert(ifm);
+
+    auto staging = _arch->StagingMemory();
+
+    // Is it input to a command stream
+    if ( !(ifm->tensor->isGraphInput ||
+             (ifm->tensor->hasCPUWriters && !ifm->tensor->hasNPUWriters && !ifm->tensor->hasCPUReaders && ifm->tensor->hasNPUReaders)) )
+    {
+        return {};
+    }
+
+    // Does it need to be moved, will it fit, does it meet base improvement criteria
+    if ( ifm->tensor->memArea.Compatible(staging) || !IsNone(ifm->transpose) || (ifm->tensor->consumers.size() > 1) ||
+         (stagingLimit < cost.perf.ifmSizeBytes) || !IsConvolution(schedOp->Type()) ||
+         cost.perf.ifmReadBytes <= cost.perf.ifmSizeBytes || cost.perf.OpDominated() )
+    {
+        return {};
+    }
+
+    // Smallest estimated startup-weights transfer for comparison against the IFM
+    int minWgtSize = cost.npuWeightsTensor->totalWeightBytes / DivRoundUp(ofm->SliceShape().Depth(), 16);
+    int64_t wgtTransferCycles =
+        minWgtSize && (cost.perf.weightReadCycles > cost.perf.ifmReadCycles) ?
+            _arch->Performance()->MemToMemCycles(staging.memory, cost.npuWeightsTensor->memArea.memory, minWgtSize) :
+            0;
+    int64_t wgtStagedReadCycles = _arch->Performance()->MinReadCycles(
+        staging.memory, cost.perf.weightReadBytes, TensorUsage::Weights, schedOp->Type(), false);
+
+    // If buffered weights reads take longer than both the transfer and the ifm read (so
+    // buffering that ifm read time is less relevant)
+    if ( wgtStagedReadCycles > wgtTransferCycles + cost.perf.ifmReadCycles )
+    {
+        return {};
+    }
+
+    // Pre-cost the buffering operator performance
+    ArchitectureConfigQuery aq{};
+    aq.ofmShape = Shape::PadAxes(ifm->SliceShape(), 3, 1);
+    aq.ifmShape[0] = ifm->SliceShape();
+    aq.ofmBits = aq.ifmBits = DataTypeSizeBits(ifm->Type());
+    aq.kernel = &Kernel::UnitKernel();
+    auto opConfig = _arch->GetOpConfig(OpType::MemoryCopy, aq);
+
+    PerformanceQuery query{};
+    query.type = OpType::MemoryCopy;
+    query.kernel = &Kernel::UnitKernel();
+    query.ofm = Set(query.ifm[0], ifm);
+    query.ofm.memory = staging.memory;
+    query.config = opConfig.get();
+
+    int64_t ifmTransferCycles = _arch->Performance()->MeasureCycleCost(query).opCycles;
+    int64_t ifmStagedReadCycles = _arch->Performance()->MinReadCycles(
+        staging.memory, cost.perf.ifmReadBytes, TensorUsage::IFM, schedOp->Type(), false);
+
+    // Is IFM copy+read better than just IFM read
+    if ( ifmTransferCycles + ifmStagedReadCycles >= cost.perf.ifmReadCycles )
+    {
+        return {};
+    }
+
+    std::shared_ptr<SchedulerTensor> inputTensor = ifm->tensor;
+    std::shared_ptr<SchedulerTensor> bufferedTensor = std::make_shared<SchedulerTensor>(
+        inputTensor->dataType, ifm->SliceShape(), inputTensor->format);
+    bufferedTensor->SetInternalName(std::string("input_buffer_") + inputTensor->internalName);
+    bufferedTensor->memArea = staging;
+    stagingLimit -= bufferedTensor->AllocationSizeBytes();
+
+    std::unique_ptr<SchedulerOperation> bufferingOp = std::make_unique<SchedulerOperation>(OpType::MemoryCopy);
+    bufferingOp->SetNpuOp(true);  // We have already completed the packing phase, this op must now be set NPU executable
+    bufferingOp->_srcKey = schedOp->_srcKey;
+    bufferingOp->ConnectOutput(TensorUsage::OFM, bufferedTensor);
+    auto *newIfm = bufferingOp->ConnectInput(TensorUsage::IFM, inputTensor);
+    newIfm->shape = ifm->shape;
+    newIfm->slice = ifm->slice;
+
+    auto group = _arch->CreateOpGroup(CreateOpGroupQuery(bufferingOp.get()));
+    bufferingOp->SetOpGroup(std::move(group));
+
+    Shape shape = ifm->SliceShape();
+    schedOp->ConnectInput(TensorUsage::IFM, bufferedTensor);
+    ifm->shape = shape;
+    ifm->slice = TensorSlice{};  // Reset to source entire tensor (now a copy of the subtensor)
+
+    return bufferingOp;
+}
+
+
 std::unique_ptr<Schedule> Scheduler::CreateInitialSchedule()
 {
-    auto schedule = std::make_unique<Schedule>(_name + "_MAX", 0, _ops.size());
+    auto schedule = std::make_unique<Schedule>(_name + "_MAX", 0, 0);
+    std::vector<std::unique_ptr<SchedulerOperation>> out;
+    out.reserve(_ops.size() + 4);
+    bool tryInputBuffering = (_arch->StagingMemory().memory != _arch->FeatureMapMemory().memory) && !_options.disabled.All(SchedulerFeature::FMStaging);
+    int stagingLimit = _options.optimizationStagingLimit;
+
+    // Create operator cost information for each op in the schedule
+    int index = 0;
     for ( auto &op : _ops )
     {
         const auto ofm = op->OFM();
@@ -836,62 +933,32 @@ std::unique_ptr<Schedule> Scheduler::CreateInitialSchedule()
             cost->cycles = _arch->Performance()->MeasureCycleCost(query);
             cost->elementAccess = _arch->Performance()->MeasureElementAccess(query);
             cost->perf = EstimateSlicedOpPerformance(op.get(), cost.get(), cost->stripe.WH(), 0, Buffering::None);
-        }
 
-        schedule->SetCost(*op, std::move(cost));
-    }
-    return schedule;
-}
-
-
-void Scheduler::MoveConstantData(Schedule *refSchedule)
-{
-    auto permanentStorageMemory = _arch->ReadonlyMemory();
-    const bool moveConstantData = permanentStorageMemory != _arch->FeatureMapMemory();
-
-    // Determine if data can be moved from permanent storage to another memory area. A difference in source tensor
-    // and target tensor memory area will generate a DMA command in the command stream.
-    for ( auto &schedOp : _ops )
-    {
-        // Ignore CPU ops
-        if ( !schedOp->IsNpuOp() )
-        {
-            continue;
-        }
-
-        auto cost = refSchedule->Cost(schedOp.get());
-        int maxIfmShramAvail = cost->Config()->MaxIFMBuffering() / 2;
-        for ( auto pos : schedOp->inputs.pairs() )
-        {
-            SchedulerConnection *conn = &pos.second;
-            if ( !conn->tensor->IsConstant() )
+            // Attempt to add explicit buffering to operations
+            if ( tryInputBuffering )
             {
-                continue;
-            }
-
-            // Determine whether or not to move data from permanent storage to more suitable
-            // storage before use.
-            bool moveData = false;
-            if ( conn->tensor->memArea == permanentStorageMemory && moveConstantData )
-            {
-                moveData = std::any_of(conn->tensor->consumers.begin(), conn->tensor->consumers.end(),
-                    [](const SchedulerOperation *op) { return op->Type() != OpType::FullyConnected; });
-
-                // Check if broadcast elementwise can be buffered
-                if ( IsIFM(pos.first) && IsElementwise(schedOp->Type()) && (conn->shape != schedOp->OFM()->shape) &&
-                     conn->tensor->bufferView.Buffer()->Size() > maxIfmShramAvail )
+                auto bufferingOp = TryExplicitBuffering(op.get(), *cost, stagingLimit);
+                if ( bufferingOp )
                 {
-                    moveData = true;
+                    cost->perf = EstimateSlicedOpPerformance(op.get(), cost.get(), cost->stripe.WH(), 0, Buffering::None);
+                    // Cost the buffering for the schedule
+                    auto bufCost = CreateSchedulerOpInfo(bufferingOp.get(), bufferingOp->OFM()->SliceShape());
+                    bufCost->stagingPreference.Set(StagingPref::RequireOFM);
+                    bufCost->perf = EstimateSlicedOpPerformance(bufferingOp.get(), bufCost.get(), bufCost->stripe.WH(), 0, Buffering::None);
+                    bufferingOp->_index = index++;
+                    schedule->SetCost(*bufferingOp, std::move(bufCost));
+                    out.push_back(std::move(bufferingOp));
                 }
             }
-
-            if ( moveData )
-            {
-                // Set scheduler tensor to different memory area i.e. move from srcTensor to (scheduler) tensor
-                conn->tensor->memArea = _arch->StagingMemory();
-            }
         }
+
+        op->_index = index++;
+        schedule->SetCost(*op, std::move(cost));
+        out.push_back(std::move(op));
     }
+    _ops = std::move(out);
+    schedule->SetSubrange(0, _ops.size());
+    return schedule;
 }
 
 
@@ -1690,7 +1757,7 @@ bool Scheduler::ProposeSlicedWeightBuffering(SchedulerConnection *weights, Sched
 
             // Compare to IFM only if IFM can be moved.
             if ( !ifm->tensor->producers.empty() && !cost->SourcesCascadeBuffer() &&
-                 !IsDataLayout(ifm->tensor->producers[0]->Type()) )
+                 !IsDataLayout(ifm->tensor->producers[0]->Type()) && !ifm->tensor->memArea.Compatible(_arch->StagingMemory()) )
             {
                 bool bothFit = (perf.ifmSizeBytes + partSizes[0] + partSizes[1]) <= bufferLimitBytes;
 

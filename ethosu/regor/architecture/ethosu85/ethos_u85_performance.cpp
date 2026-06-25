@@ -494,7 +494,11 @@ double EthosU85Performance::EstimateAOCyclesPerElement(const PerformanceQuery &q
     double cyclesPerElement = 0.0;
     std::vector<double> cyclesPerOp;
     EthosU85OpGroup *opGroup = static_cast<EthosU85OpGroup *>(query.opGroup);
-    assert(opGroup);
+    if ( !query.opGroup )
+    {
+        return GetOutputCyclesPerElement(query.type, query.ifm[0].type, query.ofm.type, false);
+    }
+
     for ( const auto &opInfo : *opGroup )
     {
         OpType opType = opInfo.type;

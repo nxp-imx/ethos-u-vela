@@ -291,7 +291,7 @@ void SchedulerPacking::ConvertOperations(const std::vector<Operation *> &executi
     }
 }
 
-ArchitectureOpGroupQuery SchedulerPacking::CreateOpGroupQuery(const SchedulerOperation *schedOp) const
+ArchitectureOpGroupQuery CreateOpGroupQuery(const SchedulerOperation *schedOp)
 {
     ArchitectureOpGroupQuery query{};
     query.type = schedOp->Type();

@@ -209,7 +209,7 @@ struct ArchitectureConfigQuery
     int lutBytes;
     bool scaled;
     ArchResampling ifmResampling;
-    TransposeType transpose;
+    TransposeType transpose = TransposeType::None;
     ReverseType reverse;
     TensorFormat ofmFormat;
     WeightFormat weightFormat = WeightFormat::Default;
