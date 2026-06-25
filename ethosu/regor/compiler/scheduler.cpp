@@ -123,7 +123,7 @@ std::shared_ptr<Schedule> Scheduler::Process()
         std::unordered_map<UniqueId, int> opLocalMemUsage;
         auto nonLocal = ComputeNonLocalUsage(minSchedule.get(), &liveRanges, &opLocalMemUsage);
 
-        CascadeBuilder cascadeBuilder(_ops, nonLocal, opLocalMemUsage, liveRanges, _spilling);
+        CascadeBuilder cascadeBuilder(_ops, nonLocal, opLocalMemUsage, liveRanges, _arch->StagingMemory(), _spilling);
         cascadeBuilder.BuildCascades(minSchedule.get(), _maxSchedule.get(), initialStagingLimit);
         UpdateOpMemorySnapshot(minSchedule.get());
 
@@ -2081,7 +2081,7 @@ std::shared_ptr<Schedule> Scheduler::OptimizeSubSchedule(const CascadeInfo &casc
     std::unordered_map<UniqueId, LiveRangeSummary> liveRanges;
     std::unordered_map<UniqueId, int> opLocalMemUsage;
     ComputeNonLocalUsage(refSchedule, &liveRanges, &opLocalMemUsage);
-    CascadeBuilder cascadeBuilder(subOps, nonLocalMemUsage, opLocalMemUsage, liveRanges, _spilling);
+    CascadeBuilder cascadeBuilder(subOps, nonLocalMemUsage, opLocalMemUsage, liveRanges, _arch->StagingMemory(), _spilling);
 
     // Start by adding buffering
     auto bufferedSubSchedule = ProposeScheduleBuffering(subSchedule.get(), stagingLimitBytes);

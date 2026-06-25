@@ -385,6 +385,8 @@ public:
     static PerformanceQuery InitPerfQuery(const SchedulerOperation *op, ArchitectureOpConfig *config, int ofm_depth = -1,
         WeightFormat wgtFormat = WeightFormat::Default, const SchedulerOpInfo *cost = nullptr, Schedule *schedule = nullptr);
 
+    void ApplySchedule(Schedule *schedule);
+
 private:
     Shape AlignStripe(const SchedulerOperation *schedOp, const Shape &stripe);
 
@@ -433,8 +435,6 @@ private:
     Address EstimateScheduleMemoryUsage(Schedule *schedule, const std::unordered_map<UniqueId, int> &nonLocalMem);
 
     std::shared_ptr<Schedule> OptimizeSubSchedule(const CascadeInfo &cascadeInfo, Schedule *refSchedule, Address stagingLimitBytes);
-
-    void ApplySchedule(Schedule *schedule);
 
     void CoalesceWeightBufferTensors(Schedule *schedule);
 
