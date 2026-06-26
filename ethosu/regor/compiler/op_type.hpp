@@ -102,6 +102,7 @@ enum class OpType : uint16_t
     // ConstShape
 
     // Regor Internal Operators
+    Container,
     MemoryCopy,
     ReinterpretCast,
     Passthrough,

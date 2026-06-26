@@ -89,6 +89,7 @@ BEGIN_ENUM_TABLE(regor::OpType)
     ADD_ENUM_NAME(VariableWrite)
     ADD_ENUM_NAME(VariableRead)
     // Regor Internal Operators
+    ADD_ENUM_NAME(Container)
     ADD_ENUM_NAME(MemoryCopy)
     ADD_ENUM_NAME(ReinterpretCast)
     ADD_ENUM_NAME(Passthrough)

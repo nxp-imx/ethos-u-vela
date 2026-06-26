@@ -753,7 +753,6 @@ Operation *GraphIrOptimiser::RewriteConst(Graph *const graph, Operation *const o
         const auto *ofmConn = operation->Output(TensorUsage::OFM);
         // Clone tensor to create input tensor with the constant values and remove constant values from output
         std::shared_ptr<Tensor> constIfm = ofmConn->tensor->Clone();
-        constIfm->SetName("const_values");
         ofmConn->tensor->SetBuffer(nullptr);
 
         // Create new identity operator (to be removed in RemoveReshape) and set constant values as input
@@ -1019,8 +1018,8 @@ Operation *GraphIrOptimiser::RewriteRescale(Graph *const, Operation *const opera
     return returnOp;
 }
 
-Operation *GraphIrOptimiser::MakeFillOperation(TensorConnection *const ofmConn, const Shape &ofmShape,
-    const TensorSlice &ofmSlice, std::shared_ptr<Tensor> padTensor)
+static Operation *MakeFillOperation(TensorConnection *const ofmConn, const Shape &ofmShape, const TensorSlice &ofmSlice,
+    std::shared_ptr<Tensor> padTensor)
 {
     auto fillOp = std::make_shared<Operation>(OpType::MemoryCopy);
     fillOp->ConnectInput(TensorUsage::IFM, padTensor).Set(ofmSlice.shape).Set(ofmConn->quantization);
@@ -1367,15 +1366,10 @@ bool CanBeFused(Graph *const graph, Operation *const operation, bool ontoConsume
     assert(ofmConn);
     auto fusedConn = ontoConsumers ? ofmConn : ifmConn;
     auto fusedTensor = fusedConn->tensor;
-    auto *signAttr = operation->Attribute<sign_attr_t>();
 
-    // TODO MLBEDSW-11218: Support fusing onto multiple consumers
-    if ( fusedTensor->Readers().size() != 1 )
-    {
-        return false;
-    }
-    // TODO MLBEDSW-11218: Support fusing onto multiple producers
-    if ( fusedTensor->Writers().size() != 1 )
+    // Only allow fusing of single-path Rescales
+    // (Non-single path Rescales will be converted in MakeSinglePathRescale)
+    if ( !fusedTensor->IsSinglePath() )
     {
         return false;
     }
@@ -1402,6 +1396,14 @@ bool CanBeFused(Graph *const graph, Operation *const operation, bool ontoConsume
         assert(qs.shift < 64 && "Shift is out of bounds");
         value = (value * qs.scale) >> qs.shift;
         if ( value < IntegerMin(ofmType) || value > int64_t(IntegerMax(ofmType)) )
+        {
+            return false;
+        }
+    }
+    else  // on producer
+    {
+        // Cannot fuse if the Rescale only consumes part of the producers output
+        if ( fusedConn->SliceShape() != fusedConn->shape )
         {
             return false;
         }
@@ -1688,14 +1690,28 @@ Operation *GraphIrOptimiser::FuseRescale(Graph *const graph, Operation *const op
         {
             producer->Output(TensorUsage::OFM)->Set(outputRescaleOfmConn->rounding).Set(newQuant);
         }
+        // Check if the new tensor has a different storage shape than the original tensor.
+        // If so, update the producer's output shape to match the new tensor.
+        if ( producer->Output(TensorUsage::OFM)->shape.Elements64() != outputRescaleOfmConn->shape.Elements64() )
+            producer->Output(TensorUsage::OFM)->Set(outputRescaleOfmConn->shape);
+        // Unless the producer already has a slice, set the slice to match the rescale's output slice.
+        if ( !producer->Output(TensorUsage::OFM)->slice )
+            producer->Output(TensorUsage::OFM)->Set(outputRescaleOfmConn->slice);
         rescale->Disconnect();
     };
     auto FuseInputRescale = [](const std::shared_ptr<Operation> &consumer, Operation *const rescale, TensorUsage inputUsage, const Quantization &newQuant)
     {
+        auto inputRescaleIfmConn = rescale->Input(TensorUsage::IFM);
         auto inputRescaleOfmConn = rescale->Output(TensorUsage::OFM);
         ReplaceConsumerInput(nullptr, inputRescaleOfmConn->tensor->Readers(), inputRescaleOfmConn->tensor.get(),
-            rescale->Input(TensorUsage::IFM)->tensor);
+            inputRescaleIfmConn->tensor);
         consumer->Input(inputUsage)->Set(inputRescaleOfmConn->rounding).Set(newQuant);
+        // Check if the new tensor has a different storage shape than the original tensor.
+        // If so, update the consumer's input shape to match the new tensor.
+        if ( consumer->Input(inputUsage)->shape.Elements64() != inputRescaleIfmConn->shape.Elements64() )
+            consumer->Input(inputUsage)->Set(inputRescaleIfmConn->shape);
+        // Unless the consumer already has a slice, set the slice to match the rescale's input slice.
+        if ( !consumer->Input(inputUsage)->slice ) consumer->Input(inputUsage)->Set(inputRescaleIfmConn->slice);
         rescale->Disconnect();
     };
     auto ofmConn = operation->Output(TensorUsage::OFM);
@@ -1705,7 +1721,8 @@ Operation *GraphIrOptimiser::FuseRescale(Graph *const graph, Operation *const op
     {
         const auto &newQuant = QuantAfterIFMFusing(operation);
         const auto newType = ifmConn->tensor->Type();
-        // TODO MLBEDSW-11218: Support fusing onto multiple consumers
+        // Only allow fusing onto one consumer
+        // (Multi-consumer Rescales will be converted in MakeSinglePathRescale)
         assert(ofmConn->tensor->Readers().size() == 1);
         auto consumer = ofmConn->tensor->Readers()[0];
         const auto consumerUsage = consumer->UsageOfTensor(ofmConn->tensor.get());
@@ -1753,7 +1770,8 @@ Operation *GraphIrOptimiser::FuseRescale(Graph *const graph, Operation *const op
                 const auto &newQuant2 = QuantAfterIFMFusing(otherRescale.get());
                 if ( CanBeFused(graph, otherRescale.get(), /*ontoConsumers*/ true) )
                 {
-                    // TODO MLBEDSW-11218: Support fusing onto multiple consumers
+                    // Only allow fusing onto one consumer
+                    // (Multi-consumer Rescales will be converted in MakeSinglePathRescale)
                     assert(otherRescale->Output(TensorUsage::OFM)->tensor->Readers().size() == 1);
 
                     // First check if we can compound merge the rescales with a possible output rescale on the consumer
@@ -1783,7 +1801,8 @@ Operation *GraphIrOptimiser::FuseRescale(Graph *const graph, Operation *const op
     if ( returnOp == operation && CanBeFused(graph, operation, /* ontoConsumers */ false) )
     {
         const auto &newOFMQuant = QuantAfterOFMFusing(operation);
-        // TODO MLBEDSW-11218: Support fusing onto multiple producers
+        // Only allow fusing onto one producer
+        // (Rescales with multi-producer input will be converted in MakeSinglePathRescale)
         assert(ifmConn->tensor->Writers().size() == 1);
         auto producer = ifmConn->tensor->Writers()[0];
         if ( CanFuseRescaleOnProducer(producer.get(), newOFMQuant, ofmConn->tensor->Type()) )
@@ -3439,7 +3458,7 @@ Operation *GraphIrOptimiser::RealiseKernelPadding(Graph *const, Operation *const
 }
 
 // Move Split/slice op to consumer
-void GraphIrOptimiser::MoveToConsumer(const Operation *const operation, Operation *const cons)
+static void MoveToConsumer(const Operation *const operation, Operation *const cons)
 {
     auto *ifmConn = operation->Input(TensorUsage::IFM0);
     auto *ofm = operation->OFM();
@@ -3650,6 +3669,113 @@ Operation *GraphIrOptimiser::MoveConcatSliceToProducer(Graph *const graph, Opera
     operation->Disconnect();
 
     return producer.get();
+}
+
+Tensor *GraphIrOptimiser::RemoveUnusedConsumers(Graph *graph, Tensor *tensor)
+{
+    // Remove operators that that have no consumers in turn
+    auto readers = tensor->Readers();
+    for ( auto &reader : readers )
+    {
+        if ( !reader->Output(TensorUsage::OFM) || !reader->OFM() ||
+             (reader->OFM()->Readers().empty() && !(graph->IsOutput(reader->OFM()) || graph->IsPersistent(reader->OFM()))) )
+        {
+            reader->Disconnect();
+        }
+    }
+    return tensor;
+}
+
+Operation *GraphIrOptimiser::MakeSinglePathRescale(Graph *const graph, Operation *const operation)
+{
+    if ( operation->Type() != OpType::Rescale )
+    {
+        return operation;
+    }
+
+    auto *ifmConn = operation->Input(TensorUsage::IFM);
+    auto *ofmConn = operation->Output(TensorUsage::OFM);
+
+    // Only handle none single-path rescale, single-path rescales would have been fused already if possible
+    if ( ifmConn->tensor->IsSinglePath() && ofmConn->tensor->IsSinglePath() )
+    {
+        return operation;
+    }
+
+    // If this Rescale is the producer of the entire output tensor,
+    // check for multiple elementwise consumers (only elementwise operations can fuse input rescale)
+    // and create one Rescale for each consumer for possible fusing.
+    if ( ofmConn->SliceShape() == ofmConn->shape && ofmConn->tensor->Readers().size() > 1 &&
+         !graph->IsOutput(ofmConn->tensor.get()) && !graph->IsPersistent(ofmConn->tensor.get()) &&
+         std::all_of(ofmConn->tensor->Readers().begin(), ofmConn->tensor->Readers().end(),
+             [](const std::shared_ptr<Operation> &reader) { return IsElementwise(reader->Type()); }) )
+    {
+        int i = 0;
+        auto returnOp = operation;
+        auto consumers = ofmConn->tensor->Readers();
+        // Make new (single-path) Rescales for each consumer
+        for ( auto &consumer : consumers )
+        {
+            auto consumerUsage = consumer->UsageOfTensor(ofmConn->tensor.get());
+            assert(IsIFM(consumerUsage));
+            auto consumerConn = consumer->Input(consumerUsage);
+            auto newRescale = std::make_shared<Operation>(OpType::Rescale);
+            auto newTensor = std::make_shared<Tensor>(ofmConn->tensor->Name() + "_" + std::to_string(i++),
+                ofmConn->tensor->Type(), consumerConn->SliceShape());
+            auto &newRescaleIfmConn = newRescale->ConnectInput(TensorUsage::IFM, ifmConn->tensor).Set(ifmConn->shape);
+            newRescaleIfmConn.Set(ifmConn->quantization).Set(ifmConn->rounding);
+            // Move the combined slice information to the new Rescale
+            if ( consumerConn->slice ) newRescaleIfmConn.slice = consumerConn->slice;
+            if ( ifmConn->slice )
+            {
+                if ( newRescaleIfmConn.slice ) newRescaleIfmConn.slice.offset += ifmConn->slice.offset;
+                else newRescaleIfmConn.slice = ifmConn->slice;
+            }
+            newRescale->ConnectOutput(TensorUsage::OFM, newTensor).Set(ofmConn->quantization).Set(ofmConn->rounding);
+            consumer->ConnectInput(consumerUsage, newTensor).slice = {};  // Clear slice on consumer IFM connection
+            RecordOptimisation(*operation, newRescale.get());
+            returnOp = newRescale.get();
+        }
+        operation->Disconnect();
+        return returnOp;
+    }
+
+    // If this Rescale is the consumer of the entire input tensor,
+    // check for multiple producers and create one Rescale for each producer
+    // for possible fusing.
+    if ( ifmConn->SliceShape() == ifmConn->shape && ifmConn->tensor->Writers().size() > 1 && ifmConn->tensor->Readers().size() == 1 &&
+         !graph->IsOutput(ifmConn->tensor.get()) && !graph->IsPersistent(ifmConn->tensor.get()) )
+    {
+        int i = 0;
+        // This placeholder Container op will will consume the output of all new Rescales to allow
+        // correct graph traversal, it will then be removed in RemoveStaleReaders pass
+        auto placeholderOp = std::make_shared<Operation>(OpType::Container);
+        auto producers = ifmConn->tensor->Writers();
+        // Make new (single-path) Rescales for each producer
+        for ( auto &producer : producers )
+        {
+            auto producerOfmConn = producer->Output(TensorUsage::OFM);
+            auto newRescale = std::make_shared<Operation>(OpType::Rescale);
+            auto newTensor = std::make_shared<Tensor>(ifmConn->tensor->Name() + "_" + std::to_string(i),
+                producerOfmConn->tensor->Type(), producerOfmConn->SliceShape());
+            placeholderOp->ConnectInput(MakeTensorUsage(TensorUsage::IFM, i), newTensor);
+            newRescale->ConnectInput(TensorUsage::IFM, newTensor).Set(ifmConn->quantization);
+            // Move the producer output slice information to the new Rescale
+            newRescale->ConnectOutput(TensorUsage::OFM, ofmConn->tensor)
+                .Set(producerOfmConn->shape)
+                .Set(producerOfmConn->slice)
+                .Set(ofmConn->quantization)
+                .Set(ofmConn->rounding);
+            producer->ConnectOutput(TensorUsage::OFM, newTensor);
+            producerOfmConn->slice = {};  // Clear slice on producer OFM connection
+            RecordOptimisation(*operation, newRescale.get());
+            i++;
+        }
+        operation->Disconnect();
+        return placeholderOp.get();
+    }
+
+    return operation;
 }
 
 }  // namespace regor

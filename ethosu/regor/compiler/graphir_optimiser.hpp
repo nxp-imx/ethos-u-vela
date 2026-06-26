@@ -76,7 +76,6 @@ private:
     Operation *CanonicaliseReshapeTransposePattern(Graph *const graph, Operation *const operation);
     Operation *RearrangeTranspose(Graph *const graph, Operation *const operation);
     Operation *ReshapeReverse(Graph *const graph, Operation *const operation);
-    void MoveToConsumer(const Operation *const operation, Operation *const cons);
     Operation *MoveSplitSliceToConsumer(Graph *const, Operation *const operation);
     Operation *MoveConcatSliceToProducer(Graph *const graph, Operation *const operation);
     Operation *UnrollKernelStrides(Graph *const, Operation *const operation);
@@ -86,9 +85,8 @@ private:
     Operation *RewriteConv3D(Graph *const, Operation *const operation);
     Operation *ReplaceBroadcastWithAdd(Graph *const, Operation *const operation);
     Operation *RealiseKernelPadding(Graph *const, Operation *const operation);
-    // Utility/Helper methods
-    Operation *MakeFillOperation(TensorConnection *const ofmConn, const Shape &ofmShape, const TensorSlice &ofmSlice,
-        std::shared_ptr<Tensor> padTensor);
+    Tensor *RemoveUnusedConsumers(Graph *graph, Tensor *tensor);
+    Operation *MakeSinglePathRescale(Graph *const, Operation *const operation);
     // Checks for unary IFM-fusing
     bool CanFuseRescaleOnConsumer(Operation *const consumer, TensorUsage usage, const Quantization &newQuant, DataType newType);
     // Checks for binary IFM-fusing
@@ -167,7 +165,6 @@ private:
             {},
             {
                 &GraphIrOptimiser::ConvertAttributes,
-                &GraphIrOptimiser::RewriteRescale,
                 &GraphIrOptimiser::RewriteIdentityResize,  // Must run after ConvertAttributeTensors and before ConvertResizeOffsets
                 &GraphIrOptimiser::ConvertResizeOffsets,
                 &GraphIrOptimiser::RewriteFullyConnected,
@@ -201,11 +198,29 @@ private:
         // MoveSplitSliceToConsumer need to be done after any other optimisation that can affect the ifm/ofm shapes
         // has been performed, since the ifm/ofm shapes are of importance to this function.
         {
-            {},
+            {
+                &GraphIrOptimiser::RemoveUnusedConsumers,
+            },
             {
                 &GraphIrOptimiser::MergeTransposes,
                 &GraphIrOptimiser::MoveSplitSliceToConsumer,
                 &GraphIrOptimiser::MoveConcatSliceToProducer
+            }
+        },
+        {
+            {
+                &GraphIrOptimiser::RemoveUnusedConsumers,
+            },
+            {
+                &GraphIrOptimiser::MakeSinglePathRescale,
+            }
+        },
+        {
+            {},
+            {
+                &GraphIrOptimiser::FuseRescale,
+                &GraphIrOptimiser::RewriteRescale,
+                &GraphIrOptimiser::RewriteCast,
             }
         },
         {
