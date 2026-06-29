@@ -80,6 +80,7 @@ static const std::set<OpType> s_supportedOpTypes = {
     OpType::Pack,
     OpType::Unpack,
     OpType::Gelu,
+    OpType::Elu,
     OpType::ReduceMin,
     OpType::ReduceAny,
     OpType::LogicalOr,

@@ -543,6 +543,42 @@ Operation *TFLiteGraphOptimiser::ConvertGeluToLUT(Graph *const graph, Operation 
     return returnOp;
 }
 
+
+// Convert ELU operations to LUT
+Operation *TFLiteGraphOptimiser::ConvertEluToLUT(Graph *const graph, Operation *const operation)
+{
+    UNUSED(graph);
+    Operation *returnOp = operation;
+    if ( operation->Type() != OpType::Elu )
+    {
+        return returnOp;
+    }
+
+    auto elu = [](double x) -> double
+    {
+        if ( x > 0 )
+        {
+            return x;
+        }
+        else
+        {
+            return std::exp(x) - 1;
+        }
+    };
+
+    const auto *ifmConn = operation->Input(TensorUsage::IFM0);
+    DataType ifmType = ifmConn->tensor->Type();
+    if ( ifmType == DataType::Int8 )
+    {
+        returnOp = ConvertToLUT8(operation, elu, "Elu");
+        RecordOptimisation(*operation, returnOp);
+        operation->Disconnect();
+    }
+
+    return returnOp;
+}
+
+
 // Convert EXP operations to LUT
 Operation *TFLiteGraphOptimiser::ConvertExpToLUT(Graph *const graph, Operation *const operation)
 {

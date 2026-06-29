@@ -91,6 +91,8 @@ protected:
     ConstraintCheck logPrecision;
     ConstraintCheck geluShapes;
     ConstraintCheck geluPrecision;
+    ConstraintCheck eluShapes;
+    ConstraintCheck eluPrecision;
     ConstraintCheck unitBatch;
     ConstraintCheck meanDepth;
     ConstraintCheck meanAxisSize;

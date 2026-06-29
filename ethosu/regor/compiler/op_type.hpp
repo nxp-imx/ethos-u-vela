@@ -234,8 +234,8 @@ constexpr inline bool IsClipping(OpType opType)
 
 constexpr inline bool IsUnaryElementwise(OpType opType)
 {
-    return opType == OpType::Abs || opType == OpType::Gelu || opType == OpType::LeakyRelu || opType == OpType::CLZ ||
-           opType == OpType::LogicalNot || opType == OpType::Not || opType == OpType::Neg;
+    return opType == OpType::Abs || opType == OpType::Gelu || opType == OpType::Elu || opType == OpType::LeakyRelu ||
+           opType == OpType::CLZ || opType == OpType::LogicalNot || opType == OpType::Not || opType == OpType::Neg;
 }
 
 constexpr inline bool IsBinaryElementwise(OpType opType)

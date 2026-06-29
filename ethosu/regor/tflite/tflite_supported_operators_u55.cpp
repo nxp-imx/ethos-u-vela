@@ -76,6 +76,7 @@ static const std::set<OpType> s_supportedOpTypes = {
     OpType::Pack,
     OpType::Unpack,
     OpType::Gelu,
+    OpType::Elu,
     OpType::LeakyRelu,
     OpType::SquaredDifference,
     OpType::MirrorPad,
