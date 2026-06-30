@@ -24,8 +24,8 @@ The following lists the Third Party software versions and licenses used by Vela:
 * fmt [12.2.0](https://github.com/fmtlib/fmt/releases/tag/12.2.0) -
   ([MIT License](https://github.com/fmtlib/fmt/blob/12.2.0/LICENSE))
 
-* Catch2 [v3.8.0](https://github.com/catchorg/Catch2/releases/tag/v3.8.0) -
-  ([BSL-1.0 License](https://github.com/catchorg/Catch2/blob/v3.8.0/LICENSE.txt))
+* Catch2 [v3.15.1](https://github.com/catchorg/Catch2/releases/tag/v3.15.1) -
+  ([BSL-1.0 License](https://github.com/catchorg/Catch2/blob/v3.15.1/LICENSE.txt))
 
 * Gemmlowp [09d81e02ab15b41405caebeb5eb63fd12555aee3](https://github.com/google/gemmlowp/tree/09d81e02ab15b41405caebeb5eb63fd12555aee3) -
   ([Apache-2.0 License](https://github.com/google/gemmlowp/blob/09d81e02ab15b41405caebeb5eb63fd12555aee3/LICENSE))

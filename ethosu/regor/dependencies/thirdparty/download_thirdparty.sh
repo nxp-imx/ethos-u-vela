@@ -71,7 +71,7 @@ cp -r ${download_dir}/src ${output_dir}
 git add ${output_dir}
 
 # Catch2
-version=v3.8.0
+version=v3.15.1
 clone_url=https://github.com/catchorg/Catch2.git
 output_dir=${cwd}/Catch2
 thirdparty_md_text+="\n* Catch2 [${version}](https://github.com/catchorg/Catch2/releases/tag/${version}) -\n"
