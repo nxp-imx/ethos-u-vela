@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# SPDX-FileCopyrightText: Copyright 2024-2025 Arm Limited and/or its affiliates <open-source-office@arm.com>
+# SPDX-FileCopyrightText: Copyright 2024-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
 #
 # SPDX-License-Identifier: Apache-2.0
 #
@@ -56,7 +56,7 @@ cp -r ${download_dir}/include ${output_dir}
 git add ${output_dir}
 
 # fmt
-version=11.1.1
+version=12.2.0
 clone_url=https://github.com/fmtlib/fmt.git
 output_dir=${cwd}/fmt
 thirdparty_md_text+="\n* fmt [${version}](https://github.com/fmtlib/fmt/releases/tag/${version}) -\n"

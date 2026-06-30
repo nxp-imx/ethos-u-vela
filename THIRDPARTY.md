@@ -1,5 +1,5 @@
 <!--
-SPDX-FileCopyrightText: Copyright 2024-2025 Arm Limited and/or its affiliates <open-source-office@arm.com>
+SPDX-FileCopyrightText: Copyright 2024-2026 Arm Limited and/or its affiliates <open-source-office@arm.com>
 
 SPDX-License-Identifier: Apache-2.0
 
@@ -21,8 +21,8 @@ The following lists the Third Party software versions and licenses used by Vela:
 * FlatBuffers [v24.12.23](https://github.com/google/flatbuffers/releases/tag/v24.12.23) -
   ([Apache-2.0 License](https://github.com/google/flatbuffers/blob/v24.12.23/LICENSE))
 
-* fmt [11.1.1](https://github.com/fmtlib/fmt/releases/tag/11.1.1) -
-  ([MIT License](https://github.com/fmtlib/fmt/blob/11.1.1/LICENSE))
+* fmt [12.2.0](https://github.com/fmtlib/fmt/releases/tag/12.2.0) -
+  ([MIT License](https://github.com/fmtlib/fmt/blob/12.2.0/LICENSE))
 
 * Catch2 [v3.8.0](https://github.com/catchorg/Catch2/releases/tag/v3.8.0) -
   ([BSL-1.0 License](https://github.com/catchorg/Catch2/blob/v3.8.0/LICENSE.txt))
