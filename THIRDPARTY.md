@@ -30,5 +30,5 @@ The following lists the Third Party software versions and licenses used by Vela:
 * Gemmlowp [09d81e02ab15b41405caebeb5eb63fd12555aee3](https://github.com/google/gemmlowp/tree/09d81e02ab15b41405caebeb5eb63fd12555aee3) -
   ([Apache-2.0 License](https://github.com/google/gemmlowp/blob/09d81e02ab15b41405caebeb5eb63fd12555aee3/LICENSE))
 
-* pybind11 [v2.13.6](https://github.com/pybind/pybind11/releases/tag/v2.13.6) -
-  ([BSD-3-Clause License](https://github.com/pybind/pybind11/blob/v2.13.6/LICENSE))
+* pybind11 [v3.0.4](https://github.com/pybind/pybind11/releases/tag/v3.0.4) -
+  ([BSD-3-Clause License](https://github.com/pybind/pybind11/blob/v3.0.4/LICENSE))

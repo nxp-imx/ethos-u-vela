@@ -107,7 +107,7 @@ cp -r ${download_dir}/internal ${output_dir}
 git add ${output_dir}
 
 # pybind11
-version=v2.13.6
+version=v3.0.4
 clone_url=https://github.com/pybind/pybind11.git
 output_dir=${cwd}/pybind11
 thirdparty_md_text+="\n* pybind11 [${version}](https://github.com/pybind/pybind11/releases/tag/${version}) -\n"
