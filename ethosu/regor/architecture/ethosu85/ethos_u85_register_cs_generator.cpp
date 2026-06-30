@@ -159,7 +159,7 @@ bool EthosU85Emitter::IsOp(uint16_t key)
 /// </summary>
 namespace
 {
-const std::unordered_map<OpType, elementwise_mode> kElementwiseMap = {
+const std::unordered_map<OpType, elementwise_mode> s_ElementwiseMap = {
     {OpType::Add, elementwise_mode::ADD},
     {OpType::Sub, elementwise_mode::SUB},
     {OpType::Abs, elementwise_mode::ABS},
@@ -342,7 +342,6 @@ round_mode_ifm GetIfmRoundingMode(const HLCOperation *op, int index)
 pooling_mode GetPoolingMode(const HLCOperation *op)
 {
     OpType opType = op->type;
-    assert(IsPooling(opType) || opType == OpType::NullPool);
     pooling_mode mode;
     if ( opType == OpType::AvgPool )
     {
@@ -372,10 +371,13 @@ pooling_mode GetPoolingMode(const HLCOperation *op)
     {
         mode = pooling_mode::NONE;
     }
+    else if ( opType == OpType::ReduceSum )
+    {
+        mode = pooling_mode::REDUCE_SUM;
+    }
     else
     {
-        assert(opType == OpType::ReduceSum);
-        mode = pooling_mode::REDUCE_SUM;
+        mode = pooling_mode::SUM;  // For UseAvgPoolNop
     }
     return mode;
 }
@@ -399,7 +401,7 @@ uint32_t EthosU85RCSGenerator::IdRegister()
 
 bool EthosU85RCSGenerator::IsSupportedElementwise(const OpType opType)
 {
-    return kElementwiseMap.count(opType) != 0;
+    return s_ElementwiseMap.count(opType) != 0;
 }
 
 EthosU85RCSGenerator::EthosU85RCSGenerator(ArchEthosU85 *arch) : _arch(arch)
@@ -1726,45 +1728,39 @@ EthosU85RCSGenerator::InsertLUTDMACommands(std::vector<std::unique_ptr<HighLevel
 // Generates NPU_OP_* command
 void EthosU85RCSGenerator::GenerateOperationCode(const HLCOperation *op)
 {
-    auto opType = op->type;
-    if ( opType == OpType::Resize )
+    auto hwOp = ArchEthosU85::GetHWOp(op->type);
+    bool useNullPool = _arch->UseNullPool(op->type, DataTypeSizeBits(op->ifm[0].dataType));
+
+    if ( hwOp == EthosU85NpuOp::Resize )
     {
         resize_mode mode = ToResizeMode(op->parameters.resize.mode);
         Emit(isa::npu_op_resize_t(mode));
     }
-    else if ( IsPooling(opType) || opType == OpType::NullPool )
+    else if ( hwOp == EthosU85NpuOp::Pooling || hwOp == EthosU85NpuOp::ReduceSum || hwOp == EthosU85NpuOp::ReduceMinMax || hwOp == EthosU85NpuOp::ArgMax || useNullPool )
     {
-        Emit(isa::npu_op_pool_t(GetPoolingMode(op)));
+        Emit(isa::npu_op_pool_t(useNullPool ? pooling_mode::NONE : GetPoolingMode(op)));
     }
-    else if ( IsDepthwise(opType) )
+    else if ( hwOp == EthosU85NpuOp::Depthwise )
     {
         Emit(isa::npu_op_depthwise_t());
     }
-    else if ( IsConvolution(opType) || IsVectorProduct(opType) )
+    else if ( hwOp == EthosU85NpuOp::Convolution )
     {
         // Dynamic weights when op->ifm.size() == 2 and acc source != ifm2, _weights_ifm2 parameter should be True
         auto accSource = static_cast<EthosU85OpConfig *>(op->config)->AccSource();
         Emit(isa::npu_op_conv_t(op->ifm.size() == 2 && accSource != ArchAccumulatorSource::Ifm2));
     }
-    else if ( IsElementwise(opType) )
+    else if ( hwOp == EthosU85NpuOp::Elementwise )
     {
-        const auto &item = kElementwiseMap.find(opType);
-        if ( item == kElementwiseMap.end() )
-        {
-            assert(false && "Unsupported elementwise operator");
-        }
-        else
+        const auto &item = s_ElementwiseMap.find(op->type);
+        if ( VERIFY(item != s_ElementwiseMap.end()) )
         {
             Emit(isa::npu_op_elementwise_t(item->second));
         }
     }
-    else if ( opType == OpType::Scatter || opType == OpType::Gather )
+    else if ( hwOp == EthosU85NpuOp::Dma )
     {
         Emit(isa::npu_op_dma_start_t());
-    }
-    else if ( _arch->UseAvgPoolNop(opType) || opType == OpType::Rescale )
-    {
-        Emit(isa::npu_op_pool_t(_arch->UseNullPool(opType, DataTypeSizeBits(op->ifm[0].dataType)) ? pooling_mode::NONE : pooling_mode::SUM));
     }
     else
     {
@@ -2013,7 +2009,7 @@ bool EthosU85RCSGenerator::GenerateStripe(HLCStripe *stripe, MemoryAccesses &mem
     {
         GeneratePoolingOp(stripe, memoryAccesses);
     }
-    else if ( npuOp == EthosU85NpuOp::Depthwise || npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::VectorProduct )
+    else if ( npuOp == EthosU85NpuOp::Depthwise || npuOp == EthosU85NpuOp::Convolution )
     {
         GenerateConvolutionOp(stripe, memoryAccesses);
     }

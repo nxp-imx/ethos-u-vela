@@ -32,7 +32,6 @@ static const Point2i s_SubkernelLimits[] = {
     {0, 0},  // No kernel
     {8, 8},  // Convolution
     {8, 8},  // Depthwise
-    {1, 1},  // VectorProduct
     {8, 8},  // Pooling
     {8, 8},  // ReduceSum
     {8, 8},  // ReduceMinMax
@@ -269,8 +268,7 @@ int64_t EthosU85Performance::EstimateMacCyclesPerBlock(const PerformanceQuery &q
                 cycles = 4 * numUBlocks.ElementsWH() * (ifmBits / 8);
                 cycles = std::max(cyclesWb, cycles) * numKernelSteps * numUBlocks.Depth();
             }
-            else if ( (isConvolutionMxN && opConfig->Traversal() != EthosU85Traversal::PartKernel) ||
-                      npuOp == EthosU85NpuOp::VectorProduct || npuOp == EthosU85NpuOp::ReduceSum )
+            else if ( (isConvolutionMxN && opConfig->Traversal() != EthosU85Traversal::PartKernel) || npuOp == EthosU85NpuOp::ReduceSum )
             {
                 numKernelSteps = subKernelElements;
                 cycles = std::max(cyclesWb, ifmBlock.Depth() / 8 * numUBlocks.ElementsWH()) * numKernelSteps *
@@ -313,7 +311,7 @@ int64_t EthosU85Performance::EstimateMacCyclesPerBlock(const PerformanceQuery &q
         }
     }
 
-    if ( npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::VectorProduct || npuOp == EthosU85NpuOp::ReduceSum )
+    if ( npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::ReduceSum )
     {
         cyclesDpuBlk *= DivRoundUp(query.ifm[0].shape.Depth(), ifmBlock.Depth());
     }
@@ -341,8 +339,8 @@ EthosU85Cycles EthosU85Performance::EstimateMacOpCycles(const PerformanceQuery &
 
     // Estimate scale and bias read cycles if present
     double biasCyclesPerBlock = 0;
-    if ( (npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::Depthwise || npuOp == EthosU85NpuOp::VectorProduct) &&
-         query.constShape.Size() > 0 && query.constShape.Depth() > 0 )
+    if ( (npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::Depthwise) && query.constShape.Size() > 0 &&
+         query.constShape.Depth() > 0 )
     {
         auto *fromMem = query.weightStagingMemory ? query.weightStagingMemory : query.constMemory;
         biasCyclesPerBlock = double(10) * ofmBlock.Depth() * fromMem->ReadLatency() / 256;
@@ -564,7 +562,7 @@ ElementAccess EthosU85Performance::MeasureElementAccess(const PerformanceQuery &
         access.ifmRead[0] = ifmFetch * subkernels * ofmBlockCount;
 
         // Calculate weight and bias/scale reads
-        if ( npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::Depthwise || npuOp == EthosU85NpuOp::VectorProduct )
+        if ( npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::Depthwise )
         {
             int kernelRead = query.kernel->Size().AreaXY();
             if ( npuOp != EthosU85NpuOp::Depthwise )

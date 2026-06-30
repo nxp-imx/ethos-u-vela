@@ -1633,27 +1633,25 @@ void EthosU55RCSGenerator::InsertMatMulCommand(const HLCStripe *stripe, Temporar
 // Generates NPU_OP_* command
 void EthosU55RCSGenerator::GenerateOperationCode(OpType opType)
 {
-    if ( IsDepthwise(opType) )
+    auto hwOp = ArchEthosU55::GetHWOp(opType);
+
+    if ( hwOp == EthosU55NpuOp::Depthwise )
     {
         Emit(isa::npu_op_depthwise_t());
     }
-    else if ( IsConvolution(opType) || IsVectorProduct(opType) )
+    else if ( hwOp == EthosU55NpuOp::Convolution )
     {
         Emit(isa::npu_op_conv_t());
     }
-    else if ( IsElementwise(opType) )
+    else if ( hwOp == EthosU55NpuOp::Elementwise )
     {
         const auto &item = s_ElementwiseMap.find(opType);
-        if ( item == s_ElementwiseMap.end() )
-        {
-            assert(false && "Unsupported elementwise operator");
-        }
-        else
+        if ( VERIFY(item != s_ElementwiseMap.end()) )
         {
             Emit(isa::npu_op_elementwise_t(item->second));
         }
     }
-    else if ( IsPooling(opType) || _arch->UseAvgPoolNop(opType) || opType == OpType::Rescale )
+    else if ( hwOp == EthosU55NpuOp::Pooling || hwOp == EthosU55NpuOp::ReduceSum )
     {
         Emit(isa::npu_op_pool_t(GetPoolingMode(opType)));
     }
@@ -1822,7 +1820,7 @@ bool EthosU55RCSGenerator::GenerateStripe(const HLCStripe *stripe, const HLCStri
     {
         GeneratePoolingOp(stripe, memoryAccesses);
     }
-    else if ( npuOp == EthosU55NpuOp::Depthwise || npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::VectorProduct )
+    else if ( npuOp == EthosU55NpuOp::Depthwise || npuOp == EthosU55NpuOp::Convolution )
     {
         GenerateConvolutionOp(stripe, memoryAccesses);
     }

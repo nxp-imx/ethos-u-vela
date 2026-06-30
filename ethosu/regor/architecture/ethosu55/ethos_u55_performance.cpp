@@ -31,7 +31,6 @@ static const Point2i s_SubkernelLimits[size_t(EthosU55NpuOp::Last) + 1] = {
     {0, 0},  // No kernel
     {8, 8},  // Convolution
     {8, 8},  // Depthwise
-    {1, 1},  // VectorProduct
     {8, 8},  // Pooling
     {8, 8},  // ReduceSum
     {1, 1},  // Elementwise
@@ -147,8 +146,8 @@ namespace
 Shape GetOfmMicroBlock(const Shape &archUBlock, const Shape &ofmShape, EthosU55NpuOp npuOp, const Kernel *kernel)
 {
     // HW Optimisation check
-    if ( (archUBlock.Height() == 2) && (npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::VectorProduct) &&
-         (ofmShape.Height() == 1) && (ofmShape.Width() % 2 == 0) &&  // Optimisation only applies for even width tensors
+    if ( (archUBlock.Height() == 2) && (npuOp == EthosU55NpuOp::Convolution) && (ofmShape.Height() == 1) &&
+         (ofmShape.Width() % 2 == 0) &&  // Optimisation only applies for even width tensors
          (kernel->Size().y == 1) )
     {
         return Shape(1, 1, 4, archUBlock.Depth());
@@ -299,8 +298,7 @@ int64_t EthosU55Performance::EstimateMacCyclesPerBlock(const PerformanceQuery &q
                 cycles = 4 * numUBlocks.ElementsWH() * (ifmBits / 8);
                 cycles = std::max(cyclesWb, cycles) * numKernelSteps * numUBlocks.Depth();
             }
-            else if ( (isConvolutionMxN && opConfig->Traversal() != EthosUTraversal::PartKernel) ||
-                      npuOp == EthosU55NpuOp::VectorProduct || npuOp == EthosU55NpuOp::ReduceSum )
+            else if ( (isConvolutionMxN && opConfig->Traversal() != EthosUTraversal::PartKernel) || npuOp == EthosU55NpuOp::ReduceSum )
             {
                 numKernelSteps = subKernelElements;
                 cycles = std::max(cyclesWb, 4 * numUBlocks.ElementsWH()) * numKernelSteps * numUBlocks.Depth();
@@ -363,7 +361,7 @@ int64_t EthosU55Performance::EstimateMacCyclesPerBlock(const PerformanceQuery &q
         }
     }
 
-    if ( npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::VectorProduct || npuOp == EthosU55NpuOp::ReduceSum )
+    if ( npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::ReduceSum )
     {
         cyclesDpuBlk *= DivRoundUp(query.ifm[0].shape.Depth(), ifmBlock.Depth());
     }
@@ -391,8 +389,8 @@ EthosU55Cycles EthosU55Performance::EstimateMacOpCycles(const PerformanceQuery &
 
     // Estimate scale and bias read cycles if present
     double biasCyclesPerBlock = 0;
-    if ( (npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::Depthwise || npuOp == EthosU55NpuOp::VectorProduct) &&
-         query.constShape.Size() > 0 && query.constShape.Depth() > 0 )
+    if ( (npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::Depthwise) && query.constShape.Size() > 0 &&
+         query.constShape.Depth() > 0 )
     {
         auto *fromMem = query.weightStagingMemory ? query.weightStagingMemory : query.constMemory;
         biasCyclesPerBlock = double(10) * ofmBlock.Depth() * fromMem->ReadLatency() / 256;

@@ -43,12 +43,6 @@ static const std::unordered_map<EthosU55NpuOp, std::unordered_map<DataType, read
             {DataType::Int8, s_defaultAllTypes},
             {DataType::Int16, s_defaultAllTypes},
         }},
-    {EthosU55NpuOp::VectorProduct,
-        {
-            {DataType::UInt8, s_defaultAllTypes},
-            {DataType::Int8, s_defaultAllTypes},
-            {DataType::Int16, s_defaultAllTypes},
-        }},
     {EthosU55NpuOp::Pooling,
         {
             {DataType::UInt8, s_defaultUInt8Only},
@@ -178,8 +172,8 @@ bool SupportedOFMQuant(OpType opType, EthosU55NpuOp npuOp, const Quantization &o
     {
         return false;
     }
-    if ( npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::Depthwise || npuOp == EthosU55NpuOp::VectorProduct ||
-         npuOp == EthosU55NpuOp::ReduceSum || (npuOp == EthosU55NpuOp::Pooling && opType != OpType::AvgPool) || opType == OpType::MatMul )
+    if ( npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::Depthwise || npuOp == EthosU55NpuOp::ReduceSum ||
+         (npuOp == EthosU55NpuOp::Pooling && opType != OpType::AvgPool) || opType == OpType::MatMul )
     {
         return true;
     }
