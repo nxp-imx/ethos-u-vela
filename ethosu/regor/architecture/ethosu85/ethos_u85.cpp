@@ -844,7 +844,6 @@ Shape ArchEthosU85::FindDepthwiseConfig(const ArchitectureConfigQuery &query, co
     while ( true )
     {
         ifmAllocUnit = CalcIfmAUSize(common.ifmBlockDepth ? common.ifmBlockDepth : depth, query.ifmBits, common.ublock);
-        int depthGranule = ifmAllocUnit.Depth();
 
         ifmReq = GetArchIFMBlockSize(
             Shape(height, width, depth), query.kernel, ifmAllocUnit, _subkernelMax, 1, 0, common.ifmBlockDepth);
@@ -866,9 +865,11 @@ Shape ArchEthosU85::FindDepthwiseConfig(const ArchitectureConfigQuery &query, co
                 {
                     height -= common.granule.Height();
                 }
-                else if ( (depth > width || (forceReduce & 1)) && depth > depthGranule )
+                // Depth is either the full shape depth, or sliced (in which case granule alignment is required).
+                else if ( (depth > width || (forceReduce & 1)) && (depth > common.granule.Depth()) )
                 {
-                    depth -= depthGranule;
+                    depth -= common.granule.Depth();
+                    assert(depth % ACC_DEPTH_GRANULE == 0);
                 }
                 else if ( (width != ofmShape.Width() || (forceReduce & 4)) && width > common.granule.Width() )
                 {
