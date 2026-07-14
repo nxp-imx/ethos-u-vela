@@ -280,18 +280,19 @@ static std::vector<std::unique_ptr<SchedulerOperation>> DecomposeBlocksElementwi
     const auto N = Shape::DivRoundUp(ofmShape, blockShape);  // Block count per dimension
     auto NewIfmSlice = [&](SchedulerConnection *ifmC, int x, int y, int c)
     {
-        const auto &ifmSlice = ifmC->slice;
+        const Shape &ifmCShape = ifmC->SliceShape();
         // copy slice to preserve striding
-        auto newSlice = ifmSlice;
-        int ifmRank = ifmSlice.shape.Size();
+        TensorSlice newSlice;
+        newSlice.stride = ifmC->slice.stride;
+        int ifmRank = ifmCShape.Size();
         auto step = Shape::PadAxes(Shape(y * BH, x * BW, c * BC), ifmRank, 0);
         // Truncate step to (shape - 1) if the step is larger than the remaining volume
-        step = Shape::Min(step, ifmSlice.shape - ifmSlice.shape.WithOnes());
+        step = Shape::Min(step, ifmCShape - ifmCShape.WithOnes());
         // increase offset by step
-        newSlice.offset = ifmSlice.offset + step;
+        newSlice.offset = ifmC->SliceOffset() + step;
         // slice-volume is BH,BW,BC truncated to the remaining legal volume after stepping
         auto volume = Shape::PadAxes(Shape(BH, BW, BC), ifmRank, 1);
-        newSlice.shape = Shape::Min(ifmSlice.shape - step, volume);
+        newSlice.shape = Shape::Min(ifmCShape - step, volume);
         return newSlice;
     };
     for ( auto by = 0; by < N.Height(); by++ )
@@ -300,27 +301,26 @@ static std::vector<std::unique_ptr<SchedulerOperation>> DecomposeBlocksElementwi
         {
             for ( auto bc = 0; bc < N.Depth(); bc++ )
             {
-                auto newIfmSlice = NewIfmSlice(ifmConn, bx, by, bc);
-                TensorSlice newIfm2Slice;
-                if ( ifm2Conn )
-                {
-                    newIfm2Slice = NewIfmSlice(ifm2Conn, bx, by, bc);
-                }
-                auto newOfmSlice = ofmConn->slice;
-                newOfmSlice.offset += Shape(by * BH, bx * BW, bc * BC);
-                auto &newOfmShape = newOfmSlice.shape;
-                newOfmSlice.shape = Shape::Max(
-                    Shape::Min(newOfmShape - Shape(by * BH, bx * BW, bc * BC), Shape(BH, BW, BC)), newOfmShape.WithOnes());
+                // Create a sub op with the new IFM slices
                 std::unique_ptr<SchedulerOperation> subOp = MakeSubOperation(op.get());
                 auto *subIfmConn = subOp->IFM(0);
-                subIfmConn->slice = std::move(newIfmSlice);
+                subIfmConn->slice = NewIfmSlice(ifmConn, bx, by, bc);
                 if ( ifm2Conn )
                 {
                     auto *subIfm2Conn = subOp->IFM(1);
-                    subIfm2Conn->slice = std::move(newIfm2Slice);
+                    subIfm2Conn->slice = NewIfmSlice(ifm2Conn, bx, by, bc);
                 }
+
+                // Set new OFM slice dimensions
+                TensorSlice newOfmSlice;
+                newOfmSlice.stride = ofmConn->slice.stride;
+                newOfmSlice.offset = ofmConn->SliceOffset() + Shape(by * BH, bx * BW, bc * BC);
+                newOfmSlice.shape = Shape::Max(
+                    Shape::Min(ofmShape - Shape(by * BH, bx * BW, bc * BC), Shape(BH, BW, BC)), ofmShape.WithOnes());
+
                 auto *subOfmConn = subOp->OFM();
                 subOfmConn->slice = std::move(newOfmSlice);
+
                 // Set scale slice offset
                 subOp->weightDepthOffset += bc * BC;
                 auto subOps = doDecompose(ctx, std::move(subOp));
@@ -342,7 +342,7 @@ static std::vector<std::unique_ptr<SchedulerOperation>> DecomposeLargeAxis(int a
 
     static auto SliceFunc = [](SchedulerConnection *conn, int ax, int maxSlice, int offset) -> TensorSlice
     {
-        Shape newOffset = conn->slice.offset;
+        Shape newOffset = conn->SliceOffset();
         Shape newShape = conn->SliceShape();
         // maxIndex is the largest index of the undecomposed slice
         int maxIndex = newOffset[ax] + newShape[ax];
@@ -2197,20 +2197,6 @@ std::vector<std::unique_ptr<SchedulerOperation>> DecomposeElementwise(Decomposit
     std::vector<std::unique_ptr<SchedulerOperation>> result;
     auto ofmConn = op->Output(TensorUsage::OFM);
     auto &ofmShape = ofmConn->SliceShape();
-    auto &ofmSlice = ofmConn->slice;
-    auto ifmConn = op->Input(TensorUsage::IFM);
-    auto &ifmShape = ifmConn->SliceShape();
-    auto &ifmSlice = ifmConn->slice;
-
-    ofmSlice.Initialize(ofmShape.WithZeros(), ofmShape);
-    ifmSlice.Initialize(ifmShape.WithZeros(), ifmShape);
-    if ( auto ifm2Conn = op->TryInput(TensorUsage::IFM1) )
-    {
-        auto &ifm2Shape = ifm2Conn->shape;
-        auto &ifm2Slice = ifm2Conn->slice;
-
-        ifm2Slice.Initialize(ifm2Shape.WithZeros(), ifm2Shape);
-    }
 
     ArchRequirements req{};
     Flags<QueryResult> qResult = OperatorQuery(ctx.arch, op.get(), &req);
