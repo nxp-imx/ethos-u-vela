@@ -63,12 +63,6 @@ CycleCost EthosU85Performance::MeasureCycleCost(const PerformanceQuery &query)
         cycles.opCycles = 0;
         cycles.macs = 0;
     }
-    else if ( npuOp == EthosU85NpuOp::Resize )
-    {
-        // TODO: Implement for Resize
-        cycles.opCycles = 0;
-        cycles.macs = 0;
-    }
     else if ( OpUsesMacs(npuOp) )
     {
         // MAC operation cycle calculation
@@ -76,9 +70,8 @@ CycleCost EthosU85Performance::MeasureCycleCost(const PerformanceQuery &query)
         cycles.opCycles = cycleComponents.cycles;
         cycles.macs = cycleComponents.macs;
     }
-    else if ( npuOp == EthosU85NpuOp::Elementwise )
+    else if ( npuOp == EthosU85NpuOp::Elementwise || npuOp == EthosU85NpuOp::Resize )
     {
-        // Elementwise operation cycle calculation
         cycleComponents = EstimateElementwiseCycles(query);
         cycles.opCycles = cycleComponents.cycles;
         cycles.macs = 0;
@@ -398,7 +391,8 @@ EthosU85Cycles EthosU85Performance::EstimateMacOpCycles(const PerformanceQuery &
 EthosU85Cycles EthosU85Performance::EstimateElementwiseCycles(const PerformanceQuery &query)
 {
     EthosU85OpConfig *opConfig = static_cast<EthosU85OpConfig *>(query.config);
-    assert(_arch->GetHWOp(query.type) == EthosU85NpuOp::Elementwise);
+    const auto npuOp = _arch->GetHWOp(query.type);
+    assert(npuOp == EthosU85NpuOp::Elementwise || npuOp == EthosU85NpuOp::Resize);
 
     auto ofmShape =
         (query.ofm.format == TensorFormat::NHCWB16) ? Shape::RoundAway(query.ofm.shape, Shape(1, 1, 1, 16)) : query.ofm.shape;
@@ -446,7 +440,8 @@ double EthosU85Performance::GetActivationCyclesPerElement(ReverseType reverse, T
     return _perfInfo->activationCycles[activationPerfIndex];
 }
 
-double EthosU85Performance::GetOutputCyclesPerElement(OpType opType, DataType ifmType, DataType ofmType, bool writesToCB)
+double EthosU85Performance::GetOutputCyclesPerElement(
+    OpType opType, DataType ifmType, const Shape &ifmShape, DataType ofmType, const Shape &ofmShape, bool writesToCB)
 {
     if ( opType == OpType::Div )
     {
@@ -455,6 +450,17 @@ double EthosU85Performance::GetOutputCyclesPerElement(OpType opType, DataType if
 
     int ifmBits = DataTypeSizeBits(ifmType);
     int ofmBits = DataTypeSizeBits(ofmType);
+    if ( opType == OpType::Resize )
+    {
+        int resizePerfIndex = ifmBits == 8 ? 0 : 1;
+        Point2i ratio = (ofmShape.WH() + ifmShape.WH() / Point2i(2, 2)) / ifmShape.WH();
+        if ( std::min(ratio.x, ratio.y) >= _arch->_macs / 512 )
+        {
+            return _perfInfo->resizeHigh[resizePerfIndex];
+        }
+        return _perfInfo->resizeLow[resizePerfIndex];
+    }
+
     size_t outputPerfIndex = 0;
 
     if ( writesToCB && (ofmBits == 32 || ifmBits == 32) )
@@ -494,7 +500,7 @@ double EthosU85Performance::EstimateAOCyclesPerElement(const PerformanceQuery &q
     EthosU85OpGroup *opGroup = static_cast<EthosU85OpGroup *>(query.opGroup);
     if ( !query.opGroup )
     {
-        return GetOutputCyclesPerElement(query.type, query.ifm[0].type, query.ofm.type, false);
+        return GetOutputCyclesPerElement(query.type, query.ifm[0].type, query.ifm[0].shape, query.ofm.type, query.ofm.shape, false);
     }
 
     for ( const auto &opInfo : *opGroup )
@@ -514,7 +520,8 @@ double EthosU85Performance::EstimateAOCyclesPerElement(const PerformanceQuery &q
             cyclesPerOp.clear();
             // If the OFM does not require allocation it means this op writes to a chaining buffer
             bool writesToCB = !opGroup->NeedsAllocation(ofm.key);
-            cyclesPerOp.push_back(GetOutputCyclesPerElement(opType, opInfo.ifm[0].type, ofm.type, writesToCB));
+            cyclesPerOp.push_back(GetOutputCyclesPerElement(
+                opType, opInfo.ifm[0].type, opInfo.ifm[0].shape, ofm.type, ofm.shape, writesToCB));
         }
     }
 
@@ -594,7 +601,6 @@ ElementAccess EthosU85Performance::MeasureElementAccess(const PerformanceQuery &
     }
     else if ( npuOp == EthosU85NpuOp::Resize )
     {
-        // TODO: Implement for Resize
         access.ifmRead[0] = Shape::RoundAway(query.ifm[0].shape, ifmRounding).Elements64();
     }
     else if ( npuOp == EthosU85NpuOp::Dma )
