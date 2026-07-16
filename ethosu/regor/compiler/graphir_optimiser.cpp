@@ -1594,10 +1594,23 @@ Operation *GraphIrOptimiser::FuseRescale(Graph *const graph, Operation *const op
     auto QuantAfterOFMFusing = [](Operation *const rescale) -> Quantization
     {
         assert(IsRescale(rescale->Type()));
-        auto ofmConn = rescale->Output(TensorUsage::OFM);
+        const auto ofmConn = rescale->Output(TensorUsage::OFM);
         auto quant = ofmConn->quantization;
         assert(quant.type == QuantizationType::EXPLICIT && "Rescale without explicit scaling");
         quant.scales = ReduceScales(quant.scales, ofmConn->rounding == RoundMode::DBL);
+        const auto ifmType = rescale->IFM(0)->Type();
+        const auto ofmType = rescale->OFM()->Type();
+        // If we are widening the output data range we need to clamp to the original input data range
+        if ( IntegerMin(ifmType) > IntegerMin(ofmType) )
+        {
+            if ( quant.quantMin.empty() ) quant.quantMin = {IntegerMin(ifmType)};
+            else quant.quantMin[0] = std::max(quant.quantMin[0], IntegerMin(ifmType));
+        }
+        if ( IntegerMax(ofmType) > IntegerMax(ifmType) )
+        {
+            if ( quant.quantMax.empty() ) quant.quantMax = {int64_t(IntegerMax(ifmType))};
+            else quant.quantMax[0] = std::min(quant.quantMax[0], int64_t(IntegerMax(ifmType)));
+        }
         return quant;
     };
     auto OutputRescaleCandidate = [&](const Operation &producer) -> std::shared_ptr<Operation>

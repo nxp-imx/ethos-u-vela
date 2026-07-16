@@ -841,10 +841,14 @@ void EthosU55RCSGenerator::GenerateActivation(const HLCStripe *stripe, MemoryAcc
     auto clipRange = activation_clip_range::OFM_PRECISION;
     if ( ofm.quantization.quantMin.size() )
     {
+        if ( ofm.dataType == DataType::Int32 && ofm.quantization.quantMin[0] >= IntegerMin(DataType::Int16) )
+            clipRange = activation_clip_range::FORCE_INT16;  // Force clipping of int32 activation
         quantizedMin = std::max(quantizedMin, ofm.quantization.quantMin[0]);
     }
     if ( ofm.quantization.quantMax.size() )
     {
+        if ( ofm.dataType == DataType::Int32 && ofm.quantization.quantMax[0] <= int64_t(IntegerMax(DataType::UInt16)) )
+            clipRange = activation_clip_range::FORCE_INT16;  // Force clipping of int32 activation
         quantizedMax = std::min(quantizedMax, ofm.quantization.quantMax[0]);
     }
 
