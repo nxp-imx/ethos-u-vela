@@ -3348,13 +3348,45 @@ Operation *TFLiteGraphOptimiser::ConvertConvolutionGroup(Graph *const graph, Ope
         return operation;
     }
 
+    int kernelsPerGroup = weightShape.Batch() / numGroups;
+    const auto dilation = operation->Kernel()->Dilation();
+    const bool needsDilationFixup = dilation.x > 2 || dilation.y > 2;
+    const bool hasExclusiveWeights = weightConn->tensor->Readers().size() == 1;
+    const bool readsFullIfmDepth =
+        ifmReadShape.Depth() == ifmShape.Depth() && (!ifmConn->slice.offset || ifmConn->slice.offset.Depth() == 0);
+    const bool hasUnslicedWeights = !weightConn->slice.shape;
+    const bool isDepthwiseEquivalent =
+        weightShape.Size() == 4 && weightShape.Depth() == 1 && kernelsPerGroup == 1 &&
+        weightShape.Batch() == ifmReadShape.Depth() && ofmShape.Depth() == ifmReadShape.Depth() &&
+        biasShape.Depth() == ofmShape.Depth() && readsFullIfmDepth && hasUnslicedWeights &&
+        weightConn->tensor->IsConstant() && biasConn->tensor->IsConstant() && !needsDilationFixup && hasExclusiveWeights;
+    if ( isDepthwiseEquivalent )
+    {
+        // A grouped Conv2D with one input and one output channel per group is equivalent to a
+        // DepthwiseConv2D with depth multiplier 1. Reinterpret [O,H,W,I] weights as [I,H,W,O]
+        // without copying the constant data.
+        auto depthwiseOp = std::make_shared<Operation>(OpType::DepthwiseConv2D);
+        depthwiseOp->SetKernel(std::make_unique<Kernel>(*operation->Kernel()));
+        Shape depthwiseWeightShape = weightShape.Extract(3, 1, 2, 0);
+        Shape depthwiseWeightStride = Shape::GetStridesForShape(weightShape, 1).Extract(3, 1, 2, 0);
+        const UniqueId sourceId = *operation;
+        ReplaceOperation(operation, depthwiseOp.get());
+
+        auto *depthwiseWeights = depthwiseOp->Input(TensorUsage::Weights);
+        depthwiseWeights->shape = depthwiseWeightShape;
+        depthwiseWeights->slice.shape = depthwiseWeightShape;
+        depthwiseWeights->slice.stride = depthwiseWeightStride;
+
+        RecordOptimisation(sourceId, depthwiseOp.get());
+        return depthwiseOp.get();
+    }
+
     // Create final Concat operation
     auto concatOp = std::make_shared<Operation>(OpType::Concat);
     concatOp->CopyOutput(TensorUsage::OFM, *ofmConn);
     concatOp->Attribute<axis_attr_t>()->axis = -1;
 
     // Create 'numGroups' number of convolutions, each reading a depth-wise slice of the IFM.
-    int kernelsPerGroup = weightShape.Batch() / numGroups;
     Shape zeroShape = ifmReadShape.WithZeros();
     Shape ifmSlice = ifmReadShape.WithDepth(ifmReadShape.Depth() / numGroups);
     Shape ofmSlice = ofmShape.WithDepth(ofmShape.Depth() / numGroups);

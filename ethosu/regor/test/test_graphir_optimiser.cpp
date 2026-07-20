@@ -1277,6 +1277,59 @@ TEST_CASE("test_graphir_optimiser - convert TFLite Quantization to Explicit Quan
     }
 }
 
+TEST_CASE("test_tflite_graph_optimiser - rewrite depthwise-equivalent convolution group")
+{
+    auto arch = CreateArchDefault<ArchEthosU85>();
+    std::string err = "noerror";
+    arch->CheckConfiguration(err);
+    REQUIRE(err == "noerror");
+
+    constexpr int channels = 2;
+    std::vector<int8_t> weightValues(channels * 3);
+    for ( int i = 0; i < int(weightValues.size()); i++ )
+    {
+        weightValues[i] = int8_t(i);
+    }
+
+    auto ifm = CreateTensor("IFM", Shape(1, 1, 5, channels), DataType::Int16);
+    auto weights = CreateTensor("WEIGHTS", Shape(channels, 1, 3, 1), DataType::Int8, std::move(weightValues));
+    auto bias = CreateTensor("BIAS", Shape(channels), DataType::Int32, 0);
+    auto ofm = CreateTensor("OFM", Shape(1, 1, 3, channels), DataType::Int16);
+    auto conv = CreateOperation(OpType::Conv2D, TensorUsage::IFM, ifm, TensorUsage::Weights, weights,
+        TensorUsage::Scales, bias, TensorUsage::OFM, ofm);
+    conv->SetKernel(std::make_unique<Kernel>(Kernel::UnitKernel().WithSize({3, 1})));
+
+    auto &weightQuant = conv->Input(TensorUsage::Weights)->quantization;
+    weightQuant.scales.assign(channels, QuantizedScale::Unit());
+    weightQuant.zeroPoints.assign(channels, 0);
+    weightQuant.dimension = 0;
+
+    std::vector<std::shared_ptr<Operation>> ops = {std::move(conv)};
+    auto graph = CreateGraph(ops);
+    GraphOptimiserOptions options;
+    const auto &optimiser = GraphOptimiser::MakeGraphOptimiser(GraphNotation::TFLite, arch.get(), options, nullptr);
+    REQUIRE(!optimiser.empty());
+    optimiser.front()->Process(graph.get());
+
+    std::vector<Operation *> allOps;
+    graph->GetAllOperations(allOps);
+    REQUIRE(allOps.size() == 1);
+    REQUIRE(allOps[0]->Type() == OpType::DepthwiseConv2D);
+
+    const auto *depthwiseWeights = allOps[0]->Input(TensorUsage::Weights);
+    REQUIRE(depthwiseWeights->shape == Shape(1, 1, 3, channels));
+    REQUIRE(depthwiseWeights->slice.shape == depthwiseWeights->shape);
+    REQUIRE(depthwiseWeights->slice.stride == Shape(1, 3, 1, 3));
+    REQUIRE(depthwiseWeights->quantization.scales.size() == channels);
+    REQUIRE(depthwiseWeights->tensor->StorageShape() == Shape(channels, 1, 3, 1));
+
+    auto weightView = depthwiseWeights->tensor->View().Reshape(depthwiseWeights->slice.shape, depthwiseWeights->slice.stride);
+    auto weightReader = weightView.Values<int8_t>();
+    REQUIRE(weightReader[{0, 0, 0, 0}] == 0);
+    REQUIRE(weightReader[{0, 0, 0, 1}] == 3);
+    REQUIRE(weightReader[{0, 0, 1, 0}] == 1);
+}
+
 TEST_CASE("test_graphir_optimiser - MoveConcatSliceToProducer")
 {
     // Create arch
