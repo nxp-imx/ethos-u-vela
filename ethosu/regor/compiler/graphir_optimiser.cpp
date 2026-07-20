@@ -1016,13 +1016,15 @@ Operation *GraphIrOptimiser::ReplacePadByExplicitPadding(Graph *const graph, Ope
             return operation;
         }
 
+        auto ifmConn = operation->Input(TensorUsage::IFM0);
         const auto padIfmConn = padOp->Input(TensorUsage::IFM0);
         const auto padOfmConn = padOp->Output(TensorUsage::OFM);
         const auto &padIfm = padIfmConn->tensor;
         const auto &padOfm = padOfmConn->tensor;
-        if ( padIfm->Type() != padOfm->Type() || !IsScalingValidAndEqual(*padIfmConn, *padOfmConn) )
+        if ( padIfm->Type() != padOfm->Type() || !IsScalingValidAndEqual(*padIfmConn, *padOfmConn) ||
+             padOfmConn->SliceShape().WH() != ifmConn->SliceShape().WH() )
         {
-            // Different data types or different scaling
+            // Different data types or scaling, or IFM is sliced in height or width
             return operation;
         }
 
@@ -1057,10 +1059,20 @@ Operation *GraphIrOptimiser::ReplacePadByExplicitPadding(Graph *const graph, Ope
             // Pad greater than or equal to kernel
             return operation;
         }
-
         const auto kernel = k->WithPadding({top, left, bottom, right});
         operation->SetKernel(std::make_unique<Kernel>(std::move(kernel)));
+
+        auto ifmSlice = ifmConn->slice;
         operation->CopyInput(TensorUsage::IFM0, *padIfmConn);
+        if ( ifmSlice )
+        {
+            if ( padIfmConn->slice )
+            {
+                ifmSlice.offset += padIfmConn->slice.offset;
+            }
+            ifmSlice.shape = ifmSlice.shape.WithHW(padIfmShape.WH());
+            ifmConn->Set(ifmSlice);
+        }
         if ( padOfm->Readers().empty() )
         {
             // Bypass the PAD operator
