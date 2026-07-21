@@ -1439,11 +1439,10 @@ Operation *TFLiteGraphOptimiser::RewriteFullyConnectDynamic(Graph *const, Operat
         auto ifm2Tensor = transposeOp->Output(TensorUsage::OFM)->tensor;
 
         auto matMulOp = std::make_shared<Operation>(OpType::MatMul);
-        auto rounding = ifm->tensor->Type() == DataType::Int16 ? RoundMode::NATURAL : RoundMode::DBL;
 
         matMulOp->ConnectInput(TensorUsage::IFM0, ifm->tensor).Set(ifmShape).Set(ifm->quantization).Set(ifm->slice);
         matMulOp->ConnectInput(TensorUsage::IFM1, ifm2Tensor).Set(ifm2Transposed).Set(ifm2->quantization).Set(ifm2->slice);
-        matMulOp->ConnectOutput(TensorUsage::OFM, ofm->tensor).Set(ofmShape).Set(ofm->quantization).Set(ofm->slice).Set(rounding);
+        matMulOp->ConnectOutput(TensorUsage::OFM, ofm->tensor).Set(ofmShape).Set(ofm->quantization).Set(ofm->slice).Set(ofm->rounding);
 
         RecordOptimisation(*operation, matMulOp.get());
         returnOp = matMulOp.get();
@@ -1761,19 +1760,22 @@ Operation *TFLiteGraphOptimiser::FixupDilationGT2(Graph *const, Operation *const
     return returnOp;
 }
 
-// If conv op without bias tensor, create one with zeroes
+// If convolution or FullyConnected op without bias tensor, create one with zeroes
 Operation *TFLiteGraphOptimiser::FixupBias(Graph *const, Operation *const operation)
 {
-    if ( IsConvolution(operation->Type()) && operation->CountInputs(TensorUsage::Scales) == 0 )
+    if ( (IsConvolution(operation->Type()) || operation->Type() == OpType::FullyConnected) && operation->CountInputs(TensorUsage::Scales) == 0 )
     {
         auto ifmConn = operation->Input(TensorUsage::IFM);
         auto ofmConn = operation->Output(TensorUsage::OFM);
 
-        // Create bias tensor with zeroes
+        // Bias type controls reduced-scale conversion for int16, even when the bias values are zero.
         DataType biasType;
         std::shared_ptr<Buffer> biasBuffer;
-        auto biasElements = ofmConn->shape.Depth();
-        if ( ifmConn->tensor->Type() == DataType::Int16 )
+        auto biasElements =
+            operation->Type() == OpType::FullyConnected ?
+                operation->Input(TensorUsage::Weights)->tensor->StorageShape().Batch() :
+                ofmConn->shape.Depth();
+        if ( ifmConn->tensor->Type() == DataType::Int16 && ofmConn->rounding != RoundMode::DBL )
         {
             biasType = DataType::Int64;
             biasBuffer = std::make_shared<Buffer>(std::make_unique<int64_t[]>(biasElements), biasElements);
@@ -1784,7 +1786,7 @@ Operation *TFLiteGraphOptimiser::FixupBias(Graph *const, Operation *const operat
             biasBuffer = std::make_shared<Buffer>(std::make_unique<int32_t[]>(biasElements), biasElements);
         }
         auto biasTensor = CreateConstTensor("bias", biasType, biasBuffer);
-        operation->ConnectInput(TensorUsage::Scales, biasTensor);
+        operation->ConnectInput(TensorUsage::Scales, biasTensor).Set(Quantization::Unit());
     }
     return operation;
 }
@@ -3326,29 +3328,24 @@ Operation *TFLiteGraphOptimiser::ConvertConvolutionGroup(Graph *const graph, Ope
             assert(biasConn->tensor->Type() == DataType::Int64);
             biasSubTensor = SliceConstTensor1D<int64_t>(biasConn, biasSlice, biasOffset, biasName + "bias" + std::to_string(i));
         }
-        // Slice quantization info for weights and bias
+        // Slice quantization info for weights
         Quantization newWeightQuant = weightConn->quantization;
-        Quantization newBiasQuant = biasConn->quantization;
         if ( weightConn->quantization.scales.size() > 1 )
         {
             // Per-channel quantization
             newWeightQuant.scales.clear();
             newWeightQuant.zeroPoints.clear();
-            newBiasQuant.scales.clear();
-            newBiasQuant.zeroPoints.clear();
             for ( int j = 0; j < kernelsPerGroup; j++ )
             {
                 newWeightQuant.scales.push_back(weightConn->quantization.scales[j + (i * kernelsPerGroup)]);
                 newWeightQuant.zeroPoints.push_back(weightConn->quantization.zeroPoints[j + (i * kernelsPerGroup)]);
-                newBiasQuant.scales.push_back(biasConn->quantization.scales[j + (i * kernelsPerGroup)]);
-                newBiasQuant.zeroPoints.push_back(biasConn->quantization.zeroPoints[j + (i * kernelsPerGroup)]);
             }
         }
         // Connect weights slice
         convGroupOp->ConnectInput(TensorUsage::Weights, weightSubTensor).Set(newWeightQuant);
 
         // Connect the bias slice
-        convGroupOp->ConnectInput(TensorUsage::Scales, biasSubTensor).Set(newBiasQuant);
+        convGroupOp->ConnectInput(TensorUsage::Scales, biasSubTensor).Set(biasConn->quantization);
 
         // Connect intermediate OFM to Concat op
         concatOp->ConnectInput(MakeTensorUsage(TensorUsage::IFM, i), ofmConvGroup)

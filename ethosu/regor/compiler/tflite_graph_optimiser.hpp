@@ -227,6 +227,7 @@ public:
             {},
             {
                 &TFLiteGraphOptimiser::ClampActivations,
+                &TFLiteGraphOptimiser::FixupBias,
                 &TFLiteGraphOptimiser::ConvertConvolutionGroup,
             }
         },
@@ -256,7 +257,6 @@ public:
             {},
             {
                 &TFLiteGraphOptimiser::FixupDilationGT2,
-                &TFLiteGraphOptimiser::FixupBias,
                 &TFLiteGraphOptimiser::ConvertReduceMinMaxAnyAll,
                 &TFLiteGraphOptimiser::ConvertGeluToLUT,
                 &TFLiteGraphOptimiser::ConvertExpToLUT,
