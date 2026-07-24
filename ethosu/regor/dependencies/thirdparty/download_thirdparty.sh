@@ -56,7 +56,7 @@ cp -r ${download_dir}/include ${output_dir}
 git add ${output_dir}
 
 # fmt
-version=12.2.0
+version=12.1.0
 clone_url=https://github.com/fmtlib/fmt.git
 output_dir=${cwd}/fmt
 thirdparty_md_text+="\n* fmt [${version}](https://github.com/fmtlib/fmt/releases/tag/${version}) -\n"

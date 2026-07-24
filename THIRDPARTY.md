@@ -18,11 +18,12 @@ limitations under the License.
 # Third Party Software
 
 The following lists the Third Party software versions and licenses used by Vela:
+
 * FlatBuffers [v24.12.23](https://github.com/google/flatbuffers/releases/tag/v24.12.23) -
   ([Apache-2.0 License](https://github.com/google/flatbuffers/blob/v24.12.23/LICENSE))
 
-* fmt [12.2.0](https://github.com/fmtlib/fmt/releases/tag/12.2.0) -
-  ([MIT License](https://github.com/fmtlib/fmt/blob/12.2.0/LICENSE))
+* fmt [12.1.0](https://github.com/fmtlib/fmt/releases/tag/12.1.0) -
+  ([MIT License](https://github.com/fmtlib/fmt/blob/12.1.0/LICENSE))
 
 * Catch2 [v3.15.1](https://github.com/catchorg/Catch2/releases/tag/v3.15.1) -
   ([BSL-1.0 License](https://github.com/catchorg/Catch2/blob/v3.15.1/LICENSE.txt))
