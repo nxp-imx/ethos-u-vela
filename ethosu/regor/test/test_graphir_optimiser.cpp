@@ -520,6 +520,56 @@ TEST_CASE("test_graphir_optimiser - transpose merge with metadata reshape result
     REQUIRE(ofmConn->shape == Shape(374, 144, 4));
 }
 
+TEST_CASE("test_graphir_optimiser - transpose merge with metadata reshape resulting in no-op")
+{
+    auto arch = CreateArchDefault<ArchEthosU85>();
+    std::string err = "noerror";
+    arch->CheckConfiguration(err);
+    REQUIRE(err == "noerror");
+
+    std::vector<std::shared_ptr<Operation>> ops;
+    auto input = CreateTensor("INPUT", Shape(1, 9, 64), DataType::Int8);
+    auto weights = CreateTensor("WEIGHTS", Shape(64, 64), DataType::Int8);
+    auto scales = CreateTensor("SCALES", Shape(64), DataType::Int32);
+    auto fullyConnectedOfm = CreateTensor("FULLY_CONNECTED_OFM", Shape(1, 9, 64), DataType::Int8);
+    auto transposeOfm = CreateTensor("T1_OFM", Shape(1, 64, 9), DataType::Int8);
+    auto reshapeOfm = CreateTensor("RESHAPE_OFM", Shape(1, 64, 9, 1), DataType::Int8);
+    auto output = CreateTensor("OUTPUT", Shape(1, 9, 1, 64), DataType::Int8);
+
+    ops.push_back(CreateOperation(OpType::FullyConnected, TensorUsage::IFM, input, TensorUsage::Weights, weights,
+        TensorUsage::Scales, scales, TensorUsage::OFM, fullyConnectedOfm));
+
+    ops.push_back(CreateOperation(OpType::Transpose, TensorUsage::IFM, fullyConnectedOfm, TensorUsage::OFM, transposeOfm));
+    auto *transposeAttr = ops.back()->Attribute<transpose_attr_t>();
+    transposeAttr->perm = Shape(0, 2, 1);
+
+    ops.push_back(CreateOperation(OpType::Reshape, TensorUsage::IFM, transposeOfm, TensorUsage::OFM, reshapeOfm));
+    auto *reshapeAttr = ops.back()->Attribute<reshape_attr_t>();
+    reshapeAttr->shape = reshapeOfm->StorageShape();
+
+    ops.push_back(CreateOperation(OpType::Transpose, TensorUsage::IFM, reshapeOfm, TensorUsage::OFM, output));
+    transposeAttr = ops.back()->Attribute<transpose_attr_t>();
+    transposeAttr->perm = Shape(0, 2, 3, 1);
+
+    auto graph = CreateGraph(ops);
+
+    GraphOptimiserOptions options;
+    const auto &optimiser = GraphOptimiser::MakeGraphOptimiser(graph->Notation(), arch.get(), options, nullptr);
+
+    optimiser.back()->Process(graph.get());
+
+    std::vector<Operation *> allOps;
+    graph->GetAllOperations(allOps);
+    REQUIRE(allOps.size() == 1);
+    REQUIRE(allOps[0]->Type() == OpType::FullyConnected);
+
+    auto *ifmConn = allOps[0]->Input(TensorUsage::IFM);
+    REQUIRE(ifmConn->shape == Shape(1, 9, 64));
+
+    auto *ofmConn = allOps[0]->Output(TensorUsage::OFM);
+    REQUIRE(ofmConn->shape == Shape(1, 9, 64));
+}
+
 TEST_CASE("test_graphir_optimiser - replace pad by explicit padding")
 {
     // Create arch

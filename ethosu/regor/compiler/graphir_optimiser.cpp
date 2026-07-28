@@ -2673,16 +2673,18 @@ Operation *GraphIrOptimiser::MergeTransposes(Graph *const graph, Operation *cons
                 auto newOp = std::make_shared<Operation>(OpType::MemoryCopy);
                 newOp->CopyInput(TensorUsage::IFM0, *ifmConn);
                 newOp->CopyOutput(TensorUsage::OFM, *ofmConn);
+                RecordOptimisation(*operation, newOp.get());
                 operation->Disconnect();
                 returnOp = newOp.get();
-                RecordOptimisation(*operation, returnOp);
             }
             // Disconnect from surrounding ops, if this is a graph input
             // or output it remains untouched.
-            else if ( ifm->IsSinglePath() && !opHasQuant && prevOp )
+            else if ( ifm->IsSinglePath() && !opHasQuant && !ofmConn->slice && prevOp )
             {
-                ifm->RemoveWriter(prevOp->shared_from_this());
-                prevOp->ConnectOutput(TensorUsage::OFM, ofm).Set(ofmConn->slice);
+                auto *prevOpOfmConn = prevOp->Output(TensorUsage::OFM);
+                auto prevSlice = prevOpOfmConn->slice;
+                auto prevShape = prevOpOfmConn->shape;
+                prevOp->ConnectOutput(TensorUsage::OFM, ofm).Set(prevSlice).Set(prevShape);
                 operation->Disconnect();
                 returnOp = prevOp;
             }
