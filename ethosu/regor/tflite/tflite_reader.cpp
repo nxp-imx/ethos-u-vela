@@ -218,6 +218,36 @@ void TfLiteReader::LoadGraphs(const uint8_t *input, size_t size, const tflite::M
             if ( tflite_tensor->is_variable() ) persistent.push_back(tensors.back());
         }
 
+        // Deduce state variables from signature tensor names
+        auto tflite_signature_defs = model->signature_defs();
+        if ( tflite_signature_defs )
+        {
+            for ( const auto &tflite_signature_def : *tflite_signature_defs )
+            {
+                // Ignore signature defs not related to this subgraph
+                assert(tflite_signature_def);
+                if ( tflite_signature_def->subgraph_index() != graphs.size() ) continue;
+
+                const auto *signature_key = tflite_signature_def->signature_key();
+                if ( !signature_key ) continue;
+
+                const auto add_alternative_names = [&](const auto *maps)
+                {
+                    if ( !maps ) return;
+
+                    for ( const auto *map : *maps )
+                    {
+                        if ( !map || !map->name() || map->tensor_index() >= tensors.size() ) continue;
+
+                        tensors[map->tensor_index()]->AddAlternativeName(signature_key->str(), map->name()->str());
+                    }
+                };
+
+                add_alternative_names(tflite_signature_def->inputs());
+                add_alternative_names(tflite_signature_def->outputs());
+            }
+        }
+
         // Create operations
         int ext_key = 0;
         for ( const auto &tflite_operator : *tflite_operators )
