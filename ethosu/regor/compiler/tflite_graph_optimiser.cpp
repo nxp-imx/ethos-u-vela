@@ -3010,18 +3010,12 @@ Operation *TFLiteGraphOptimiser::ConvertQuantizationToExplicit(Graph *const grap
 
             if ( !ifm0Quant.scales.empty() && !ofmQuant.scales.empty() && !ifm1Quant.scales.empty() )
             {
-                double ifm0Scale = ifm0Quant.Scale().Dequantize();
-                double ifm1Scale = ifm1Quant.Scale().Dequantize();
-                double ofmScale = ofmQuant.Scale().Dequantize();
+                auto ifm0Scale = float(ifm0Quant.Scale().Dequantize());
+                auto ifm1Scale = float(ifm1Quant.Scale().Dequantize());
+                auto ofmScale = ofmQuant.Scale().Dequantize();
                 ofmQuant.scales.clear();
-                if ( DataTypeSizeBits(ifm0Conn->tensor->Type()) != 8 )
-                {
-                    ofmQuant.scales.push_back(QuantizedScale((ifm0Scale * ifm1Scale) / ofmScale, true));
-                }
-                else
-                {
-                    ofmQuant.scales.push_back(ElementwiseMulScale<float, double>(ifm0Scale, ifm1Scale, ofmScale));
-                }
+                bool reduced = DataTypeSizeBits(ifm0Conn->tensor->Type()) != 8;
+                ofmQuant.scales.push_back(QuantizedScale(double(ifm0Scale * ifm1Scale) / ofmScale, reduced));
             }
             break;
         }
