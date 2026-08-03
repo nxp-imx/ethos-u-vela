@@ -1066,24 +1066,10 @@ bool SupportedDTypes(const Operation *op, const std::set<DataType> &supportedDat
 
 bool SupportedVariableDTypes(const Operation *op, const std::set<DataType> &supportedDataTypes)
 {
-    auto checkResource = [op](const TensorConnection *conn) -> bool
-    {
-        if ( conn && conn->tensor->Type() != DataType::Resource )
-        {
-            Failure(op,
-                fmt::format("Variable handle tensor {} must be Resource, got {}", conn->tensor->Name(),
-                    DataTypeToString(conn->tensor->Type())));
-            return false;
-        }
-        return true;
-    };
-
     auto checkData = [op, &supportedDataTypes](const TensorConnection *conn) -> bool
     {
-        if ( !conn || conn->tensor->Type() == DataType::None )
-        {
-            return true;
-        }
+        assert(conn);
+        assert(conn->tensor);
         auto type = conn->tensor->Type();
         if ( supportedDataTypes.count(type) == 0 )
         {
@@ -1093,57 +1079,26 @@ bool SupportedVariableDTypes(const Operation *op, const std::set<DataType> &supp
         return true;
     };
 
-    auto checkRequiredData = [op, &checkData](const TensorConnection *conn) -> bool
-    {
-        if ( !conn || conn->tensor->Type() == DataType::None )
-        {
-            Failure(op, "Variable op must have a data tensor");
-            return false;
-        }
-        return checkData(conn);
-    };
-
-    if ( op->Type() == OpType::Variable )
+    if ( op->Type() == OpType::VariableRead )
     {
         auto ofmConn = op->Output(TensorUsage::OFM);
         if ( !ofmConn )
         {
-            Failure(op, "Variable op must output a Resource tensor");
+            Failure(op, "VariableRead op must have data IFM");
             return false;
         }
-        return checkResource(ofmConn);
-    }
-
-    if ( op->Type() == OpType::VariableRead )
-    {
-        auto paramsConn = op->Input(TensorUsage::Params);
-        auto ifmConn = op->Input(TensorUsage::IFM);
-        if ( !paramsConn && (!ifmConn || ifmConn->tensor->Type() == DataType::None) )
-        {
-            Failure(op, "VariableRead op must have a Resource handle or a data IFM");
-            return false;
-        }
-        if ( !checkResource(paramsConn) )
-        {
-            return false;
-        }
-        return checkData(ifmConn) && checkRequiredData(op->Output(TensorUsage::OFM));
+        return checkData(ofmConn);
     }
 
     if ( op->Type() == OpType::VariableWrite )
     {
-        auto paramsConn = op->Input(TensorUsage::Params);
-        auto ofmConn = op->Output(TensorUsage::OFM);
-        if ( !paramsConn && (!ofmConn || ofmConn->tensor->Type() == DataType::None) )
+        auto ifmConn = op->Input(TensorUsage::IFM);
+        if ( !ifmConn )
         {
-            Failure(op, "VariableWrite op must have a Resource handle or a data OFM");
+            Failure(op, "VariableWrite op must have data OFM");
             return false;
         }
-        if ( !checkResource(paramsConn) )
-        {
-            return false;
-        }
-        return checkRequiredData(op->Input(TensorUsage::IFM)) && checkData(ofmConn);
+        return checkData(ifmConn);
     }
 
     assert(false && "Expected variable operation");

@@ -102,7 +102,6 @@ static const std::set<OpType> s_supportedOpTypes = {
     OpType::Log,
     OpType::UnidirectionalSequenceLstm,
     OpType::Neg,
-    OpType::Variable,
     OpType::VariableRead,
     OpType::VariableWrite,
 };

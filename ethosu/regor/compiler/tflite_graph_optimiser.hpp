@@ -216,11 +216,6 @@ public:
                 // _supportedOperators->Check(newOp)
                 // before replacing a pattern with newOp
                 &TFLiteGraphOptimiser::RewriteSpaceToBatchConvBatchToSpace,
-            }
-        },
-        {
-            {},
-            {
                 &TFLiteGraphOptimiser::LowerVariables,
             }
         },

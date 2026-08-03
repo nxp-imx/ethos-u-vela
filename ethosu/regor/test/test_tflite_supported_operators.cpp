@@ -656,35 +656,37 @@ TEST_CASE("Supported operators EthosU85")
     SECTION("ConstraintVariableDtypes")
     {
         auto resource = CreateTensor("resource", Shape(), DataType::Resource);
-        auto data = CreateTensor("data", Shape(1, 8, 8, 1), DataType::Int8);
+        auto dataInt = CreateTensor("data", Shape(1, 8, 8, 1), DataType::Int8);
+        auto dataFloat = CreateTensor("data", Shape(1, 8, 8, 1), DataType::Float32);
 
         auto variableOp = std::make_shared<Operation>(OpType::Variable);
         variableOp->ConnectOutput(TensorUsage::OFM, resource);
-        REQUIRE(supportedOps->Check(variableOp.get()) == true);
+        // Variable handles are lowered before supported operator checks
+        REQUIRE(supportedOps->Check(variableOp.get()) == false);
         variableOp->Disconnect();
 
         auto readOp = std::make_shared<Operation>(OpType::VariableRead);
         readOp->ConnectInput(TensorUsage::Params, resource);
-        readOp->ConnectOutput(TensorUsage::OFM, data);
+        readOp->ConnectOutput(TensorUsage::OFM, dataInt);
         REQUIRE(supportedOps->Check(readOp.get()) == true);
         readOp->Disconnect();
 
         auto writeOp = std::make_shared<Operation>(OpType::VariableWrite);
         writeOp->ConnectInput(TensorUsage::Params, resource);
-        writeOp->ConnectInput(TensorUsage::IFM, data);
+        writeOp->ConnectInput(TensorUsage::IFM, dataInt);
         REQUIRE(supportedOps->Check(writeOp.get()) == true);
         writeOp->Disconnect();
 
-        auto resourceDataOp = std::make_shared<Operation>(OpType::VariableWrite);
-        resourceDataOp->ConnectInput(TensorUsage::Params, resource);
-        resourceDataOp->ConnectInput(TensorUsage::IFM, resource);
-        REQUIRE(supportedOps->Check(resourceDataOp.get()) == false);
-        resourceDataOp->Disconnect();
+        auto writeFloatOp = std::make_shared<Operation>(OpType::VariableWrite);
+        writeFloatOp->ConnectInput(TensorUsage::Params, resource);
+        writeFloatOp->ConnectInput(TensorUsage::IFM, dataFloat);
+        REQUIRE(supportedOps->Check(writeFloatOp.get()) == false);
+        writeFloatOp->Disconnect();
 
-        auto dataHandleOp = std::make_shared<Operation>(OpType::VariableRead);
-        dataHandleOp->ConnectInput(TensorUsage::Params, data);
-        dataHandleOp->ConnectOutput(TensorUsage::OFM, data);
-        REQUIRE(supportedOps->Check(dataHandleOp.get()) == false);
-        dataHandleOp->Disconnect();
+        auto readFloatOp = std::make_shared<Operation>(OpType::VariableRead);
+        readFloatOp->ConnectInput(TensorUsage::Params, resource);
+        readFloatOp->ConnectOutput(TensorUsage::OFM, dataFloat);
+        REQUIRE(supportedOps->Check(readFloatOp.get()) == false);
+        readFloatOp->Disconnect();
     }
 }

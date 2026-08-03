@@ -3167,19 +3167,6 @@ std::string GetVariableIdentityFromHandle(const Operation *const variableOp)
     return std::to_string(int(container.size())) + ":" + container + options->shared_name()->str();
 }
 
-const Operation *GetVariableHandleForResource(const TensorConnection *const resourceConn)
-{
-    assert(resourceConn);
-    assert(resourceConn->tensor);
-    const auto &writers = resourceConn->tensor->Writers();
-    assert(writers.size() == 1);
-
-    const Operation *variableOp = writers.front().get();
-    assert(variableOp);
-    assert(variableOp->Type() == OpType::Variable);
-    return variableOp;
-}
-
 void DisconnectActivation(Operation *const op)
 {
     assert(TfLiteMapping::CanFuseActivationFunction(op));
@@ -3201,40 +3188,49 @@ void DisconnectActivation(Operation *const op)
 Operation *TFLiteGraphOptimiser::LowerVariables(Graph *const graph, Operation *const operation)
 {
     const OpType type = operation->Type();
-    if ( type != OpType::VariableRead && type != OpType::VariableWrite )
+    if ( type != OpType::Variable )
     {
         return operation;
     }
 
-    // Figure out variable name
-    const auto *resourceConn = operation->Input(TensorUsage::Params);
-    assert(resourceConn);
-    const Operation *variableOp = GetVariableHandleForResource(resourceConn);
-    const std::string variableName = GetVariableIdentityFromHandle(variableOp);
-
-    // Create a new variable tensor and attach it
-    std::shared_ptr<Tensor> var;
-    if ( type == OpType::VariableRead )
+    // Check if we can handle this variable data type
+    for ( const auto &consumer : operation->OFM()->Readers() )
     {
-        const auto *ofmConn = operation->Output(TensorUsage::OFM);
-        var = ofmConn->tensor->Clone();
-        operation->ConnectInput(TensorUsage::IFM, var).Set(ofmConn->quantization);
+        if ( !_supportedOps->Check(consumer.get()) )
+        {
+            return operation;
+        }
     }
-    else if ( type == OpType::VariableWrite )
+
+    const std::string variableName = GetVariableIdentityFromHandle(operation);
+
+    // Remove the variable op by converting it to one persistent tensor per OFM consumer
+    for ( const auto &consumer : operation->OFM()->Readers() )
     {
-        const auto *ifmConn = operation->Input(TensorUsage::IFM);
-        var = ifmConn->tensor->Clone();
-        operation->ConnectOutput(TensorUsage::OFM, var).Set(ifmConn->quantization);
+        std::shared_ptr<Tensor> var;
+        if ( consumer->Type() == OpType::VariableRead )
+        {
+            const auto *ofmConn = consumer->Output(TensorUsage::OFM);
+            var = ofmConn->tensor->Clone();
+            consumer->ConnectInput(TensorUsage::IFM, var).Set(ofmConn->quantization);
+        }
+        else if ( consumer->Type() == OpType::VariableWrite )
+        {
+            const auto *ifmConn = consumer->Input(TensorUsage::IFM);
+            var = ifmConn->tensor->Clone();
+            consumer->ConnectOutput(TensorUsage::OFM, var).Set(ifmConn->quantization);
 
-        // Mark this tensor as output to we can reach it
-        graph->AddOutput(var);
+            // Mark this tensor as output to we can reach it
+            graph->AddOutput(var);
+        }
+        assert(var);
+        var->SetBuffer(nullptr);
+        var->SetName(variableName);
+        graph->AddPersistent(var);
     }
-    var->SetBuffer(nullptr);
-    var->SetName(variableName);
-    graph->AddPersistent(var);
 
-    // Remove connection to the Variable op
-    operation->DisconnectInputInvalidatingInputs(TensorUsage::Params);
+    // Remove the Variable op
+    operation->Disconnect();
 
     return operation;
 }
