@@ -987,6 +987,7 @@ void Scheduler::AllocateReadOnlyAddresses(Schedule *schedule, IncrementalLinearA
     LiveRangeGraph lrGraph{false};
     lrGraph.ExtractLiveRangesFromCascades(_ops, schedule, _arch->ReadonlyMemory(), false);
     auto totalSize = readOnlyAllocator.Allocate(&lrGraph, NPUTensorAlignment, _options.verboseAllocation);
+    assert(totalSize <= std::numeric_limits<int>::max() && "Memory usage overflow");
     schedule->memoryUsage[_arch->ReadonlyMemory()] = int(totalSize);
 }
 
