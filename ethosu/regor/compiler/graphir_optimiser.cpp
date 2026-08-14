@@ -3742,9 +3742,13 @@ Operation *GraphIrOptimiser::MakeSinglePathRescale(Graph *const graph, Operation
 
     // If this Rescale is the consumer of the entire input tensor,
     // check for multiple producers and create one Rescale for each producer
-    // for possible fusing.
+    // for possible fusing. But only if all of the producers have unit quantization,
+    // since this is a prerequisite for fusing.
     if ( ifmConn->SliceShape() == ifmConn->shape && ifmConn->tensor->Writers().size() > 1 && ifmConn->tensor->Readers().size() == 1 &&
-         !graph->IsOutput(ifmConn->tensor.get()) && !graph->IsPersistent(ifmConn->tensor.get()) )
+         !graph->IsOutput(ifmConn->tensor.get()) && !graph->IsPersistent(ifmConn->tensor.get()) &&
+         std::all_of(ifmConn->tensor->Writers().begin(), ifmConn->tensor->Writers().end(),
+             [](const std::shared_ptr<Operation> &reader)
+             { return reader->Output(TensorUsage::OFM)->quantization.EqualScales(Quantization::Unit()); }) )
     {
         int i = 0;
         // This placeholder Container op will will consume the output of all new Rescales to allow
