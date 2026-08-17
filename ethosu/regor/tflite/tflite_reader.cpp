@@ -800,6 +800,9 @@ void TfLiteReader::ParseOperatorOptions(
         case tflite::BuiltinOptions::SelectOptions:
         case tflite::BuiltinOptions::SelectV2Options:
         case tflite::BuiltinOptions::ExpandDimsOptions:
+        case tflite::BuiltinOptions::NegOptions:
+        case tflite::BuiltinOptions::SliceOptions:
+        case tflite::BuiltinOptions::SquaredDifferenceOptions:
             break;
 
         case tflite::BuiltinOptions::ConcatEmbeddingsOptions:
@@ -819,11 +822,9 @@ void TfLiteReader::ParseOperatorOptions(
         case tflite::BuiltinOptions::LogSoftmaxOptions:
         case tflite::BuiltinOptions::CastOptions:
         case tflite::BuiltinOptions::LessOptions:
-        case tflite::BuiltinOptions::NegOptions:
         case tflite::BuiltinOptions::GreaterOptions:
         case tflite::BuiltinOptions::GreaterEqualOptions:
         case tflite::BuiltinOptions::LessEqualOptions:
-        case tflite::BuiltinOptions::SliceOptions:
         case tflite::BuiltinOptions::SparseToDenseOptions:
         case tflite::BuiltinOptions::TileOptions:
         case tflite::BuiltinOptions::EqualOptions:
@@ -843,7 +844,6 @@ void TfLiteReader::ParseOperatorOptions(
         case tflite::BuiltinOptions::BidirectionalSequenceRNNOptions:
         case tflite::BuiltinOptions::FloorModOptions:
         case tflite::BuiltinOptions::RangeOptions:
-        case tflite::BuiltinOptions::SquaredDifferenceOptions:
         case tflite::BuiltinOptions::AbsOptions:
         case tflite::BuiltinOptions::UniqueOptions:
         case tflite::BuiltinOptions::ReverseV2Options:
