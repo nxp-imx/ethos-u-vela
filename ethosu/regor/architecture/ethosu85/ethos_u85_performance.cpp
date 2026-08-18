@@ -566,7 +566,7 @@ ElementAccess EthosU85Performance::MeasureElementAccess(const PerformanceQuery &
 
         int ofmBlockCount = ofmBlocks.Elements();
 
-        access.ifmRead[0] = ifmFetch * subkernels * ofmBlockCount;
+        access.ifmRead[0] = int64_t(ifmFetch) * subkernels * ofmBlockCount;
 
         // Calculate weight and bias/scale reads
         if ( npuOp == EthosU85NpuOp::Convolution || npuOp == EthosU85NpuOp::Depthwise )

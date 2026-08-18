@@ -67,27 +67,6 @@ bool EthosU55Constraints::SupportsElementwiseLeakyRelu(bool quantized, DataType 
     return quantized == false && type == DataType::Int16;
 }
 
-TransposeSupport EthosU55Constraints::SupportsFusedTranspose(OpType opType, TransposeType transposeType)
-{
-    if ( IsNone(transposeType) ) return TransposeSupport::Any;
-
-    if ( opType == OpType::Transpose )
-    {
-        if ( transposeType == TransposeType::NWHC || transposeType == TransposeType::NHCW || transposeType == TransposeType::NCWH )
-        {
-            return TransposeSupport::NHWC;
-        }
-    }
-    return TransposeSupport::None;
-}
-
-bool EthosU55Constraints::SupportsFusedReverse(OpType opType, ReverseType reverseTypeMask)
-{
-    UNUSED(opType);
-    return reverseTypeMask == ReverseType::None;
-}
-
-
 // Helpers for SupportsQuantization
 namespace
 {

@@ -410,7 +410,7 @@ bool EthosU85Constraints::SupportedZeroPoint(int64_t zp, TensorUsage usage, Data
 }
 
 // Validate that tensor dimensions are supported
-static bool SupportedTensorDims(OpType opType, Shape ifmShape, Shape ifm2Shape, Shape ofmShape)
+static bool SupportedTensorDims(OpType opType, const Shape &ifmShape, const Shape &ifm2Shape, const Shape &ofmShape)
 {
     for ( const auto &s : {ifmShape, ifm2Shape, ofmShape} )
     {
@@ -430,7 +430,7 @@ static bool SupportedTensorDims(OpType opType, Shape ifmShape, Shape ifm2Shape, 
 }
 
 // Validate that tensor axes are supported
-static bool SupportedTensorAxes(Shape ifmShape, Shape ifm2Shape, Shape ofmShape)
+static bool SupportedTensorAxes(const Shape &ifmShape, const Shape &ifm2Shape, const Shape &ofmShape)
 {
     static constexpr int32_t MAX_AXIS = (1 << 16);
     for ( const auto &s : {ifmShape, ifm2Shape, ofmShape} )

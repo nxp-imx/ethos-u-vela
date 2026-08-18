@@ -562,6 +562,7 @@ Operation *TFLiteGraphOptimiser::ConvertEluToLUT(Graph *const graph, Operation *
         }
         else
         {
+            // Keep the exact expression used to generate the bit-exact LUT.
             return std::exp(x) - 1;
         }
     };
@@ -2383,11 +2384,10 @@ Operation *TFLiteGraphOptimiser::Convert8bitLeakyReluToLUT(Graph *const graph, O
         assert(params->tensor->IsConstant());
         assert(params->quantization.scales.size() > 0);
         assert(params->quantization.zeroPoints.size() > 0);
-        QuantizedScale alphaQuant = QuantizedScale(alpha);
         auto alphaZp = params->quantization.zeroPoints[0];
         scalar = Scalar<int64_t>(*params->tensor) - alphaZp;
-        alphaQuant = params->quantization.scales[0];
-        alphaScale = ElementwiseMulScale(ifmScale, alphaQuant.Dequantize(), ofmScale);
+        auto scaleValue = params->quantization.scales[0].Dequantize();
+        alphaScale = ElementwiseMulScale(ifmScale, scaleValue, ofmScale);
     }
 
     // convert to left shift-positive notation
@@ -3317,12 +3317,6 @@ Operation *TFLiteGraphOptimiser::SupportedOperatorChecks(Graph *const graph, Ope
 Operation *TFLiteGraphOptimiser::ClampActivations(Graph *const graph, Operation *const operation)
 {
     OpType opType = operation->Type();
-    auto Quantize = [](float value, const Quantization &quant)
-    {
-        float scale = quant.scales.empty() ? 1.0f : float(quant.scales[0].Dequantize());
-        int64_t zp = quant.zeroPoints.empty() ? 0 : quant.zeroPoints[0];
-        return zp + int64_t(std::round(double(value / scale)));
-    };
     if ( !IsActivation(opType) )
     {
         return operation;

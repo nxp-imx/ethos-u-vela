@@ -157,7 +157,7 @@ Shape GetOfmMicroBlock(const Shape &archUBlock, const Shape &ofmShape, EthosU55N
 }
 
 int64_t EstimateMemoryTransfer(int cores, bool isRead, const ArchitectureMemory *memory, TensorFormat format,
-    int elementBits, Shape block, Shape shape, int64_t elementsToTransfer)
+    int elementBits, const Shape &block, const Shape &shape, int64_t elementsToTransfer)
 {
     int burstLen = 8;
 
@@ -626,7 +626,7 @@ ElementAccess EthosU55Performance::MeasureElementAccess(const PerformanceQuery &
 
         int ofmBlockCount = ofmBlocks.Elements();
 
-        access.ifmRead[0] = ifmFetch * subkernels * ofmBlockCount;
+        access.ifmRead[0] = int64_t(ifmFetch) * subkernels * ofmBlockCount;
 
         if ( (npuOp != EthosU55NpuOp::Pooling) && (npuOp != EthosU55NpuOp::ReduceSum) )
         {

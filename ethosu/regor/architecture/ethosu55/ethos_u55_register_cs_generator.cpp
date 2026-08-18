@@ -1797,7 +1797,6 @@ void EthosU55RCSGenerator::GenerateElementwiseOp(const HLCStripe *stripe, Memory
         auto opToScale = GenerateScalingForElementwise(op, ifmIndex);
         GenerateCommon(stripe, useGlobalScale, opToScale, memoryAccesses, ifmIndex);
         int ifm2Index = 1 - ifmIndex;
-        assert(!stripe->stripeAreas.empty());
         const HLCFeatureMap &ifm2 = op->ifm.at(ifm2Index);
         bool isScalar = IsScalar(ifm2, scalarValue);
         GenerateIFM2(ifm2, stripe->stripeAreas[0].ifmAreas.at(ifm2Index), isScalar, scalarValue);

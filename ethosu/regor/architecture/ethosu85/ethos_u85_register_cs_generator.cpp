@@ -1670,7 +1670,7 @@ std::unique_ptr<HLCDMA> EthosU85RCSGenerator::CreateLUTDMA(const HLCSubOperation
         dma->srcAddress = lutTens.address;
         dma->length = lutTens.sizeBytes;
         dma->destMemArea = _arch->LUTMemory();
-        dma->destAddress = slot * ArchEthosU85::LUT_SLOT_SIZE;
+        dma->destAddress = Address(slot) * ArchEthosU85::LUT_SLOT_SIZE;
         return dma;
     }
     return nullptr;

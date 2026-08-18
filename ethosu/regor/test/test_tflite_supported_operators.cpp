@@ -36,8 +36,8 @@ using namespace regor;
 namespace
 {
 
-std::shared_ptr<Operation> CreateOperation(OpType opType, Shape ifmShape, DataType ifmType, Shape ifm2Shape,
-    DataType ifm2Type, Shape ofmShape, DataType ofmType)
+std::shared_ptr<Operation> CreateOperation(OpType opType, const Shape &ifmShape, DataType ifmType,
+    const Shape &ifm2Shape, DataType ifm2Type, const Shape &ofmShape, DataType ofmType)
 {
     auto ifm = CreateTensor("IFM", ifmShape, ifmType);
     auto ofm = CreateTensor("OFM", ofmShape, ofmType);
@@ -56,7 +56,7 @@ std::shared_ptr<Operation> CreateOperation(OpType opType, Shape ifmShape, DataTy
     return op;
 };
 
-std::shared_ptr<Operation> CreateOperation(OpType opType, Shape ifmShape, DataType ifmType, Shape ofmShape, DataType ofmType)
+std::shared_ptr<Operation> CreateOperation(OpType opType, const Shape &ifmShape, DataType ifmType, const Shape &ofmShape, DataType ofmType)
 {
     return CreateOperation(opType, ifmShape, ifmType, Shape(), DataType::None, ofmShape, ofmType);
 };

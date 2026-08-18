@@ -827,6 +827,7 @@ DecomposeForStrides(DecompositionContext &ctx, std::unique_ptr<SchedulerOperatio
             didSendOne = true;
         }
     }
+    assert(!result.empty());
     accMode = result.back()->AccumulatorMode();
     accMode.outputEnabled = true;
     result.back()->SetAccumulatorMode(accMode);
@@ -1739,7 +1740,6 @@ std::vector<std::unique_ptr<SchedulerOperation>> DecomposeTransposeConv2D(Decomp
 // Legalise TransposeConv2D into Conv2D with IFM resampling - only applicable for strides <= 2
 std::vector<std::unique_ptr<SchedulerOperation>> LegaliseTransposeConv2D(DecompositionContext &ctx, std::unique_ptr<SchedulerOperation> op)
 {
-    std::vector<std::unique_ptr<SchedulerOperation>> result;
     auto ifmConn = op->Input(TensorUsage::IFM);
     auto weightsConn = op->Input(TensorUsage::Weights);
     auto kernel = op->Kernel();
@@ -1898,6 +1898,10 @@ ConvertResizeBilinearHPCToDepthwise(Architecture *arch, std::unique_ptr<Schedule
         ofmSub->quantization = Quantization::Unit();
         // Special quantization for bit-exact Resize Bilinear with half pixel centers
         // 16x downscale is to normalize the values, and +1 addition is for correct rounding
+        // Legacy Vela specifies this as 1.0 / 16.0, then converts it to {(1 << 30) + 1, 34} during scale encoding.
+        // Aligning this encoding with legacy Vela needs separate investigation to confirm it does not cause output
+        // diffs.
+        // cppcheck-suppress integerOverflow
         ofmSub->quantization.scales[0] = {1 + (1 << 31), 35};
         ofmSub->shape = ofmConn->shape;
         ofmSub->slice.offset = Shape(0, ty, tx, 0);
