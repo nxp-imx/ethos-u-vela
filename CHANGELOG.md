@@ -22,6 +22,47 @@ main feature changes, interface changes and reported defects that have been
 fixed.  The version numbering adheres to the
 [semantic versioning](https://semver.org/) scheme.
 
+## Release 5.2.0 - 25/08/2026
+
+**Main feature changes:**
+
+* Added support for TFLite `ELU` and `GELU` on Ethos-U55, Ethos-U65 and Ethos-U85.
+* Added support for TFLite Resource Variables on Ethos-U85.
+* Added performance estimation for `RESIZE` on Ethos-U85.
+* Improved fusing of TFLite `QUANTIZE` and TOSA `RESCALE` operations with multiple consumers or producers.
+* Implemented feature map buffering of graph inputs.
+* Improved grouped `CONV_2D` handling for patterns equivalent to `DEPTHWISE_CONV_2D`.
+* Improved block dependency calculations for chained operations on Ethos-U85.
+
+**Interface changes:**
+
+* Preserved TFLite SignatureDefs in optimised output models.
+* Source builds now require `setuptools >= 83.0.0`.
+
+**Reported defect fixes:**
+
+* Ethos-U55/Ethos-U65:
+  * Fixed incorrect output for `MAX_POOL_2D` and `REDUCE_MAX` when output scaling was required.
+* Ethos-U85:
+  * Fixed runtime failures for `MUL` without rescaling when the input depth required brick alignment.
+  * Fixed compilation failures when removing no-op `TRANSPOSE` operations with distinct tensor shapes.
+  * Fixed incorrect output when reshape operations affected convolution traversal.
+* General:
+  * Fixed strided convolution decomposition for batched inputs and sliced weights.
+  * Fixed compilation failures in performance estimation for transposed operations with depth slices.
+  * Fixed a crash when using `--show-cpu-operations`.
+  * Removed misleading option warnings when reading TFLite `NEG`, `SLICE` and `SQUARED_DIFFERENCE`.
+  * Clarified how `--arena-cache-size` interacts with `--optimise=Size` and different memory modes.
+  * Fixed incorrect output for `BATCH_MATMUL` with broadcast batch dimensions or int16 scaling.
+  * Fixed incorrect output for TFLite `CAST` due to invalid quantization.
+  * Fixed incorrect processing of `SOFTMAX` input tensors with rank greater than four.
+  * Fixed incorrect output when fused rescaling widened the output data type.
+  * Fixed incorrect output for `CONV_2D` with explicit padding and depth slicing.
+  * Fixed rounding for int16 `CONV_2D` without int32 accumulators.
+  * Fixed explicit int32 bias handling for `FULLY_CONNECTED`.
+  * Fixed missing graph outputs when an output tensor was also consumed by an NPU operation.
+  * Fixed compilation failures for zero-rank tensors.
+
 ## Release 5.1.0 - 02/06/2026
 
 **Main feature changes:**
