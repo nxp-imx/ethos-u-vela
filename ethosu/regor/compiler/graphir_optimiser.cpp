@@ -3677,11 +3677,17 @@ Tensor *GraphIrOptimiser::RemoveUnusedConsumers(Graph *graph, Tensor *tensor)
     auto readers = tensor->Readers();
     for ( auto &reader : readers )
     {
-        if ( !reader->Output(TensorUsage::OFM) || !reader->OFM() ||
-             (reader->OFM()->Readers().empty() && !(graph->IsOutput(reader->OFM()) || graph->IsPersistent(reader->OFM()))) )
+        bool noConsumers = true;
+        for ( const auto &output : reader->Outputs() )
         {
-            reader->Disconnect();
+            const auto t = output.tensor.get();
+            if ( t && (!t->Readers().empty() || graph->IsOutput(t) || graph->IsPersistent(t)) )
+            {
+                noConsumers = false;
+                break;
+            }
         }
+        if ( noConsumers ) reader->Disconnect();
     }
     return tensor;
 }
