@@ -2872,10 +2872,11 @@ Operation *TFLiteGraphOptimiser::ConvertQuantizationToExplicit(Graph *const grap
         return operation;
     }
 
-    // Special handling of boolean comparison operators, since the boolean ofm tensor has no quantization
-    // but the ifm tensors may have TFLite quantization which requires adjusting.
+    // Take care of operators that need special handling first
     switch ( opType )
     {
+        // Special handling of boolean comparison operators, since the boolean ofm tensor has no quantization
+        // but the ifm tensors may have TFLite quantization which requires adjusting.
         case OpType::Less:
         case OpType::Greater:
         case OpType::Equal:
@@ -2897,6 +2898,14 @@ Operation *TFLiteGraphOptimiser::ConvertQuantizationToExplicit(Graph *const grap
                 if ( !ifm1Quant.scales.empty() ) ifm1Quant.scales.front().shift -= 8;
                 ifm1Quant.type = QuantizationType::EXPLICIT;
             }
+            break;
+        }
+        // Special handling of Cast operator, since the operator should have no quantization
+        // but the tensors may have TFLite quantization from the loader which needs to be removed.
+        case OpType::Cast:
+        {
+            operation->Input(TensorUsage::IFM)->quantization = {};
+            operation->Output(TensorUsage::OFM)->quantization = {};
             break;
         }
         default:
