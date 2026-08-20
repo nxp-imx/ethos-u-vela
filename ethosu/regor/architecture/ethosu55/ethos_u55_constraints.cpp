@@ -153,7 +153,8 @@ bool SupportedIFMQuant(OpType opType, const Quantization &ifmQuant, const Quanti
 bool SupportedOFMQuant(OpType opType, EthosU55NpuOp npuOp, const Quantization &ofmQuant, DataType ifmType, DataType ofmType)
 {
     // Reject per-channel scaling for opTypes that do not support it
-    if ( IsElementwise(opType) || opType == OpType::ReduceSum || opType == OpType::AvgPool || opType == OpType::Table || opType == OpType::MatMul )
+    if ( IsElementwise(opType) || opType == OpType::ReduceSum || opType == OpType::AvgPool ||
+         opType == OpType::MaxPool || opType == OpType::ReduceMax || opType == OpType::Table || opType == OpType::MatMul )
     {
         if ( ofmQuant.scales.size() > 1 )
         {
@@ -173,7 +174,8 @@ bool SupportedOFMQuant(OpType opType, EthosU55NpuOp npuOp, const Quantization &o
         return false;
     }
     if ( npuOp == EthosU55NpuOp::Convolution || npuOp == EthosU55NpuOp::Depthwise || npuOp == EthosU55NpuOp::ReduceSum ||
-         (npuOp == EthosU55NpuOp::Pooling && opType != OpType::AvgPool) || opType == OpType::MatMul )
+         (npuOp == EthosU55NpuOp::Pooling && opType != OpType::AvgPool && opType != OpType::MaxPool && opType != OpType::ReduceMax) ||
+         opType == OpType::MatMul )
     {
         return true;
     }
