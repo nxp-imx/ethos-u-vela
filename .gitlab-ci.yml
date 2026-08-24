@@ -112,6 +112,8 @@ test-linux-aarch64:
     -   build-unit-tests-clang
     -   build-unit-tests-gcc
     script:
+    # The following line is a workaround for https://gcc.gnu.org/bugzilla/show_bug.cgi?id=120475
+    -   if [ "$BUILD_JOB_PROVIDER" == "gcc" ]; then export ASAN_OPTIONS="detect_stack_use_after_return=0"; fi
     -   ./unit_tests-${BUILD_JOB_PROVIDER} --reporter JUnit --out results-${BUILD_JOB_PROVIDER}.xml
     artifacts:
         when: always
