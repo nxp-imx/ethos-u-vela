@@ -1,0 +1,116 @@
+{
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "spdxVersion": "SPDX-2.3",
+  "creationInfo": {
+    "created": "2026-11-16T02:24:03Z",
+    "creators": [
+      "Organization: NXP"
+    ],
+    "licenseListVersion": "3.28"
+  },
+  "name": "ethos-u-vela-lf-6.18.54-2.2.0",
+  "dataLicense": "CC0-1.0",
+  "documentNamespace": "https://nxp.com/spdx/f0132a57-521e-497e-b0da-88a32b4c4761",
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-package-f0132a57-521e-497e-b0da-88a32b4c4761",
+      "name": "ethos-u-vela",
+      "versionInfo": "lf-6.18.54-2.2.0",
+      "licenseConcluded": "(Apache-2.0)",
+      "licenseDeclared": "(Apache-2.0)",
+      "downloadLocation": "https://github.com/nxp-imx/ethos-u-vela -b lf-6.18.54-2.2.0",
+      "originator": "Organization: NXP",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-9d4e6abb-8f25-415f-b1aa-8d721be5ebf6",
+      "name": "Catch2",
+      "versionInfo": "v3.15.1",
+      "licenseConcluded": "BSL-1.0",
+      "licenseDeclared": "BSL-1.0",
+      "homepage": "https://github.com/philsquared/Catch",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: catchorg",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "OTHER",
+          "referenceLocator": "59410095-c726-4a17-ac32-efe2c23a76e9",
+          "referenceType": "BlackDuck-ComponentOrigin"
+        },
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceLocator": "pkg:github/catchorg/catch2@v3.15.1",
+          "referenceType": "purl"
+        }
+      ],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-d5108197-105f-439b-8975-73643de997d0",
+      "name": "ethos-u-vela",
+      "versionInfo": "5.0.0",
+      "licenseConcluded": "Apache-2.0",
+      "licenseDeclared": "Apache-2.0",
+      "homepage": "https://gitlab.arm.com/artificial-intelligence/ethos-u/ethos-u-vela",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: ethos-u-vela",
+      "supplier": "NOASSERTION",
+      "externalRefs": [],
+      "filesAnalyzed": false
+    },
+    {
+      "SPDXID": "SPDXRef-package-88a4be0f-7897-48e8-8507-4130a75d0cd9",
+      "name": "fmtlib/fmt",
+      "versionInfo": "12.1.0",
+      "licenseConcluded": "MIT",
+      "licenseDeclared": "MIT",
+      "homepage": "https://github.com/fmtlib/fmt",
+      "downloadLocation": "NOASSERTION",
+      "originator": "Organization: conan",
+      "supplier": "NOASSERTION",
+      "externalRefs": [
+        {
+          "referenceCategory": "OTHER",
+          "referenceLocator": "519fae72-00d8-4d0e-a687-836fd3feaaa4",
+          "referenceType": "BlackDuck-ComponentOrigin"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:a:fmt:fmt:12.1.0:*:*:*:*:*:*:*",
+          "referenceType": "cpe23Type"
+        },
+        {
+          "referenceCategory": "SECURITY",
+          "referenceLocator": "cpe:2.3:a:fmtlib:fmt:12.1.0:*:*:*:*:*:*:*",
+          "referenceType": "cpe23Type"
+        }
+      ],
+      "filesAnalyzed": false
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-package-f0132a57-521e-497e-b0da-88a32b4c4761"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-f0132a57-521e-497e-b0da-88a32b4c4761",
+      "relationshipType": "DYNAMIC_LINK",
+      "relatedSpdxElement": "SPDXRef-package-88a4be0f-7897-48e8-8507-4130a75d0cd9"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-f0132a57-521e-497e-b0da-88a32b4c4761",
+      "relationshipType": "DYNAMIC_LINK",
+      "relatedSpdxElement": "SPDXRef-package-9d4e6abb-8f25-415f-b1aa-8d721be5ebf6"
+    },
+    {
+      "spdxElementId": "SPDXRef-package-f0132a57-521e-497e-b0da-88a32b4c4761",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-package-d5108197-105f-439b-8975-73643de997d0"
+    }
+  ]
+}
